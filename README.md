@@ -25,26 +25,35 @@ make -j4
 
 ## Gemini → ChatGPT → Claude
 
-Carol は 1 工程ずつ専用の Git 作業ツリーで実行します。各工程は変更と引き継ぎメモを 1 コミットにまとめ、次の担当が同じブランチで読みます。初期設定は Gemini が美術・配置、ChatGPT がゲーム処理、Claude が統合・検証です。担当内容は自由に設定できます。
+**コードは順に引き継ぎ、指示は担当ごとに絞ります。** Gemini が美術・配置、ChatGPT がゲーム処理を担当し、Claude がその時点のゲームを独立にレビューします。Carol は依頼、各担当への指示、報告をローカルに記録します。先行担当の報告を求められたら、その担当に渡す報告を開発者が 1 件選べます。
 
 ```sh
 ./carol doctor
 ./carol ai role gemini '森に月明かりと光る足場を配置する'
 ./carol ai role chatgpt '足場の当たり判定と点滅の周期を実装する'
-./carol ai role claude 'すべての区間を越えられるか検証し、必要なら直す'
+./carol ai role claude 'すべての区間を越えられるか検証し、再現手順を報告する'
+./carol ai scope gemini web/scene.json web/assets/
+./carol ai memory set rules 'キーボードとタッチの両方でクリア可能にする'
+./carol ai memory add task gemini '光る足場には輪郭線を付ける'
 ./carol ai plan '月夜のステージを作る'
+./carol ai project gemini '月夜のステージを作る'
+./carol ai project claude '月夜のステージを作る'
 ```
 
-`plan` は送信しません。実行前に Git のユーザー情報を設定し、未コミットの変更を整理します。認証済みの Antigravity CLI（Gemini を選択）、Codex CLI、Claude Code と、書き込み可能な GitHub の `origin` がある場合は次のコマンドで 3 工程を実行します。
+`plan` で担当順を、`project` で各担当に渡す指示を送信前に確認できます。上の例で「輪郭線」の指示を受け取るのは Gemini だけです。`scope` で Gemini が変更できる場所をシーンと素材に限定しています。Claude の初回レビューでは過去の判断や失敗のメモを省き、ゲームの変更も受け付けません。レビュー後の修正まで任せる場合は、開始時に `--revise` を追加します。
+
+実行前に Git のユーザー情報を設定し、未コミットの変更を整理します。認証済みの Antigravity CLI（Gemini を選択）、Codex CLI、Claude Code と、書き込み可能な GitHub の `origin` があれば、次のコマンドで 3 工程を実行できます。
 
 ```sh
 ./carol ai run '月夜のステージを作る' --live --push
 ./carol ai status
 ```
 
-**実行時の範囲**　`--live` は各社の CLI を呼び、コードや依頼内容を送信できます。利用枠の消費や課金が発生する場合があります。`--push` は各コミットを GitHub に送信し、リモートのコミット ID を確認してから次に進みます。失敗したらそこで停止します。レビュー前に main へ自動マージする処理はありません。
+**実行時の範囲**　`--live` は外部 CLI を起動します。コードや依頼内容の送信、利用枠の消費や課金が発生する場合があります。担当別の作業フォルダは OS の権限を制限しません。`--push` はゲームの変更と報告を含む各コミットを GitHub の専用ブランチに送り、コミット ID を照合します。main への自動マージは行いません。
 
-完全手動で試すには `./carol ai run '月夜のステージを作る' --manual` を使用します。詳細は [担当ごとの作業、再開、確認とマージ](docs/pipeline.md) を参照してください。
+外部 CLI を起動せずに試すには `./carol ai run '月夜のステージを作る' --manual` を使います。各工程の作業フォルダに `REPORT.md` を書いてから `./carol ai resume --manual` で進みます。
+
+[手動実行、履歴の開示、再開とマージ](docs/pipeline.md) · [共有ルール、担当別のメモと履歴](docs/memory.md)
 
 ## ゲームを配る
 

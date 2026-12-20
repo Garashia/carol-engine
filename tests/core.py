@@ -62,8 +62,14 @@ def server(mode):
         Path("web/link").symlink_to("../README.md")
         assert request("/link")[0] == 403
         Path("web/link").unlink()
-        stages = json.loads(request("/api/pipeline")[1])["steps"]
+        run("ai", "scope", "gemini", "web/scene.json", "web/assets/")
+        run("ai", "memory", "add", "failure", "chatgpt", "PRIVATE_NOTE")
+        stage_data = request("/api/pipeline")[1]
+        assert b"PRIVATE_NOTE" not in stage_data
+        stages = json.loads(stage_data)["steps"]
         assert [s["provider"] for s in stages] == ["Gemini", "ChatGPT", "Claude"]
+        assert [s["mode"] for s in stages] == ["edit", "edit", "review"]
+        assert stages[0]["scope"] == ["web/scene.json", "web/assets/"]
         _, body, meta = request("/scene.json")
         tag = meta["ETag"]
         assert request("/api/scene", "PUT", body, Origin="https://wrong.test")[0] == 403

@@ -5,7 +5,7 @@
 #include <unistd.h>
 
 namespace {
-const char* help = R"(Carol Engine 0.1.0  ·  Canvas 2D + a serial AI workbench
+const char* help = R"(Carol Engine 0.2.0  ·  Canvas 2D + a serial AI workbench
 Run from a project root.
 
   carol serve [port]                         open the local editor server (4173)
@@ -16,7 +16,12 @@ Run from a project root.
   carol scene add 'JSON' | remove ID         change the scene
   carol ai plan "task"                       preview Gemini -> ChatGPT -> Claude
   carol ai role PROVIDER "instructions"      set a local role
-  carol ai run "task" --manual|--live [--push]
+  carol ai scope PROVIDER PATH...|--reset    restrict accepted game edits
+  carol ai project PROVIDER "task"           preview one role's input
+  carol ai memory [list|set|add|remove|clear]
+  carol ai history [JOB [FILE]]              inspect local records
+  carol ai run "task" --manual|--live [--push] [--revise]
+  carol ai request | provide JOB FILE | deny
   carol ai resume --manual|--live [--push]
   carol ai status | prompt | abandon
   carol ext build cpp|rust|wasm|lua SOURCE [fengari-web.js]
@@ -59,7 +64,7 @@ int main(int argc, char** argv) {
         const std::string cmd = argc < 2 ? "--help" : argv[1];
         Args a(argv + (argc < 2 ? 1 : 2), argv + argc);
         if (cmd == "--help" || cmd == "-h" || cmd == "help") std::cout << help;
-        else if (cmd == "--version") std::cout << "Carol 0.1.0\n";
+        else if (cmd == "--version") std::cout << "Carol 0.2.0\n";
         else if (cmd == "doctor" && a.empty()) doctor();
         else if (cmd == "serve") { check_project(); return serve(port(a, 4173), false); }
         else if (cmd == "preview") { auto p = port(a, 4174); build_game(); return serve(p, true); }

@@ -560,9 +560,9 @@ on('save',async()=>{
 });
 
 const defaultSteps=[
-  {provider:'Gemini',role:'Art direction'},
-  {provider:'ChatGPT',role:'Implementation'},
-  {provider:'Claude',role:'Integration & QA'}
+  {provider:'Gemini',role:'Art direction',mode:'edit'},
+  {provider:'ChatGPT',role:'Implementation',mode:'edit'},
+  {provider:'Claude',role:'Independent review',mode:'review'}
 ];
 async function pipeline(requested=false) {
   let steps=defaultSteps, info='標準の担当順。静的サイトでは進行状況を取得できません。';
@@ -574,20 +574,31 @@ async function pipeline(requested=false) {
     sceneAPI=true;
     steps=state.steps;
     info='現在の状態　'+(state.phase || 'idle')+'　'+(state.branch || '');
+    if (state.phase==='waiting') info+='　履歴の要請があります。./carol ai request で内容を確認してください。';
+    if (state.legacy) info+='　旧版のジョブです。0.1 で完了するか、再開を取りやめてください。';
     if (requested) notice('Pipeline updated');
   } catch {
     if (requested) notice('ローカル接続なし。標準の担当順を表示しています。');
   }
-  $('pipelineNote').textContent=info+'　ターミナルで ./carol ai plan "作業内容" を実行して順番と役割を確認できます。';
+  $('pipelineNote').textContent=info;
+  $('roleNotes').replaceChildren();
   $('steps').replaceChildren();
   $('steps').title=info;
   for (const step of steps) {
-    const item=el('div',undefined,'step');
+    const item=el('button',undefined,'step');
+    const mode=({review:'独立レビュー',followup:'追加レビュー',revise:'修正',legacy:'旧版',edit:'編集'})[step.mode] || '編集';
+    const readOnly=step.mode==='review' || step.mode==='followup';
+    const scope=readOnly?'ゲームは読み取り専用':step.scope?.length?step.scope.join('　'):'web/　extensions/';
+    const note=el('section');
+    note.id='scope-'+step.provider.toLowerCase();
+    note.append(el('h4',step.provider+' · '+mode),el('p',step.role),el('code',scope));
+    $('roleNotes').append(note);
+    item.addEventListener('click',()=>guide(note.id));
     const badge=el('span',undefined,'badge');
     badge.append(icon(String(step.provider).toLowerCase()));
-    const description=el('div');
-    description.append(el('strong',step.provider),el('small',step.role));
-    item.title=step.provider+' · '+(step.status || 'default')+' · '+step.role;
+    const description=el('span',undefined,'assignment');
+    description.append(el('strong',step.provider),el('small',readOnly||step.mode==='revise'?mode:step.role));
+    item.title=step.provider+' · '+mode+' · '+scope;
     item.append(badge,description,el('em',step.status || 'default',step.status));
     $('steps').append(item);
   }

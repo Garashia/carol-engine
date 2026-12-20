@@ -13,6 +13,16 @@ cat > "$root/bin/provider" <<'MOCK'
 set -eu
 name=${0##*/}
 prompt=${!#}
+grep -Fq REPORT.md <<<"$prompt"
+test -d .git
+test "$(git rev-list --all --count)" = 1
+test -z "$(git remote)"
+test ! -e .carol
+test ! -e handoff
+test ! -e private.txt
+test ! -e REPORT.md
+[[ "$prompt" != *"handoff by"* ]]
+review=false
 case "$name" in
   gemini|agy)
     grep -Fq 'scene spec' <<<"$prompt"
@@ -20,28 +30,36 @@ case "$name" in
     ;;
   codex)
     test "$(cat web/history.txt)" = gemini
-    test -s handoff/*/gemini.md
-    grep -q 'gemini.md' <<<"$prompt"
+    [[ "$prompt" != *"scene spec"* ]]
     ;;
   claude)
-    test -s handoff/*/chatgpt.md
-    test "$(tail -1 web/history.txt)" = codex
+    test "$(cat web/history.txt)" = $'gemini\ncodex'
+    [[ "$prompt" != *"scene spec"* ]]
+    if [[ "$prompt" == *"independent-findings"* ]]; then
+      test -e "$fixture/revise"
+    else
+      grep -Fq 'Independent review' <<<"$prompt"
+      review=true
+    fi
     ;;
   *) exit 2;;
 esac
 printf '%s\n' "$name" >>"$fixture/log"
 if test -e "$fixture/verify-remote" && test "$name" != gemini; then
-  branch=$(git branch --show-current)
-  test "$(git rev-parse HEAD)" = "$(git --git-dir="$fixture/origin" rev-parse "$branch")"
+  state=$(cd "$fixture/project" && "$cli" ai status)
+  read -r branch sha < <(python3 -c 'import json,sys; j=json.load(sys.stdin); print(j["branch"],j["head"])' <<<"$state")
+  test "$sha" = "$(git --git-dir="$fixture/origin" rev-parse "$branch")"
 fi
 if test "$name" = codex && test -e "$fixture/fail"; then exit 8; fi
 if test -e "$fixture/outside"; then echo 'unrelated' >private.txt; fi
 if test -e "$fixture/bad-scene"; then echo 'not json' >web/scene.json; fi
 if test -e "$fixture/no-report"; then exit 0; fi
-report=$(sed -n 's/^.*summary to \(handoff\/[^ ]*\.md\) including.*$/\1/p' <<<"$prompt")
-test -n "$report"
-echo "handoff by $name" >"$report"
-echo "$name" >>web/history.txt
+if "$review"; then
+  echo "independent-findings" >REPORT.md
+else
+  echo "handoff by $name" >REPORT.md
+  echo "$name" >>web/history.txt
+fi
 MOCK
 chmod +x "$root/bin/provider"
 for p in gemini agy codex claude; do ln -s provider "$root/bin/$p"; done
@@ -52,6 +70,8 @@ git init -q -b main
 git config user.name "Carol test"
 git config user.email "carol@example.invalid"
 echo '/.carol/' >.gitignore
+echo 'do not project this root file' >private.txt
+echo 'const speed = 2' >web/control.js
 git add .
 git commit -qm base
 git init --bare -q "$root/origin"
@@ -84,6 +104,8 @@ test "$(git branch --show-current)" = main
 test -z "$(git status --porcelain)"
 branch=$(field branch)
 work=$(field worktree)
+job=$(field id)
+test "$work" != "$(field checkout)"
 test ! -e "$work/INJECTED"
 test "$(git --git-dir="$root/origin" rev-list --count "$branch")" = 2
 fail_ai resume --live
@@ -93,6 +115,14 @@ test "$(field phase)" = done
 test "$(cat "$root/log")" = $'gemini\ncodex\ncodex\nclaude'
 test "$(git --git-dir="$root/origin" rev-parse "$branch")" = "$(git rev-parse "$branch")"
 test "$(git rev-list --count "main..$branch")" = 3
+test "$(git show "$branch:web/history.txt")" = $'gemini\ncodex'
+test "$(ai history "$job" gemini.md)" = 'handoff by gemini'
+test "$(ai history "$job" chatgpt.md)" = 'handoff by codex'
+test "$(ai history "$job" claude.md)" = 'independent-findings'
+for note in gemini chatgpt claude; do
+  git --git-dir="$root/origin" show "$branch:handoff/$job/$note.md" | cmp - ".carol/history/$job/$note.md"
+done
+test -z "$(git ls-tree -r "$branch" -- .carol REPORT.md REQUEST.txt)"
 test ! -f web/history.txt
 fail_ai resume --live --push
 rm "$root/verify-remote"
@@ -121,14 +151,198 @@ test "$(field phase)" = failed
 test "$(git rev-list --count "main..$(field branch)")" = 0
 rm "$root/bad-scene"
 ai abandon
+
+# A manual handoff carries game files forward but does not reveal prior notes.
+ai memory set vision 'vision-at-start'
 ai run manual --manual >"$root/manual"
 test "$(field phase)" = manual
-work=$(field worktree)
-for p in gemini chatgpt claude; do
-  echo "$p" >"$work/handoff/${work##*-}/$p.md"
-  ai resume --manual >"$root/manual"
-done
+manual=$(field id)
+branch=$(field branch)
+art=$(field worktree)
+ai memory set vision 'vision-for-next-job'
+mkdir -p "$art/extensions"
+printf 'a\0b' >"$art/extensions/asset.bin"
+echo 'art-private-note' >"$art/REPORT.md"
+ai resume --manual >"$root/manual"
+code=$(field worktree)
+test "$code" != "$art"
+cmp "$art/extensions/asset.bin" "$code/extensions/asset.bin"
+rm "$code/extensions/asset.bin"
+echo 'implementation-private-note' >"$code/REPORT.md"
+ai resume --manual >"$root/manual"
+review=$(field worktree)
+test "$review" != "$code"
+test ! -e "$review/extensions/asset.bin"
+prompt=$(ai prompt)
+[[ "$prompt" == *vision-at-start* && "$prompt" != *vision-for-next-job* ]]
+[[ "$prompt" != *private-note* ]]
+
+# An independent review may only request history after recording its own findings.
+echo 'Please disclose the art note' >"$review/REQUEST.txt"
+fail_ai resume --manual
+echo 'first-impression' >"$review/REPORT.md"
+echo 'unauthorized' >"$review/web/extra.txt"
+fail_ai resume --manual
+test ! -e "$(field checkout)/web/extra.txt"
+rm "$review/web/extra.txt"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = waiting
+test "$(ai request)" = 'Please disclose the art note'
+fail_ai resume --live
+fail_ai provide current ../gemini.md
+fail_ai provide current task.txt
+ai provide current gemini.md
+fail_ai request
+followup=$(field worktree)
+test "$followup" != "$review"
+prompt=$(ai prompt)
+[[ "$prompt" == *first-impression* && "$prompt" == *art-private-note* ]]
+[[ "$prompt" != *implementation-private-note* ]]
+echo 'final-impression' >"$followup/REPORT.md"
+cp "$followup/web/scene.json" "$root/original.json"
+echo ' ' >>"$followup/web/scene.json"
+fail_ai resume --manual
+cp "$root/original.json" "$followup/web/scene.json"
+ai resume --manual >"$root/manual"
 test "$(field phase)" = done
-test "$(git rev-list --count "main..$(field branch)")" = 3
+test "$(git rev-list --count "main..$branch")" = 3
+test "$(ai history "$manual" claude-review.md)" = first-impression
+test "$(git show "$branch:handoff/$manual/claude.md")" = final-impression
+test "$(ai history "$job" claude.md)" = independent-findings
 test "$(wc -l <"$root/log")" = 10
-echo 'Carol AI: offline serial, retry, push, isolation and manual tests passed.'
+
+# Other stages can ask without a report, and a denied request stays private.
+ai run deny --manual >"$root/manual"
+echo 'request denied in test' >"$(field worktree)/REQUEST.txt"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = waiting
+test "$(ai request)" = 'request denied in test'
+ai deny
+fail_ai request
+prompt=$(ai prompt)
+[[ "$prompt" == *vision-for-next-job* && "$prompt" != *art-private-note* ]]
+work=$(field worktree)
+echo 'done' >"$work/REPORT.md"
+ln -s "$root/project/private.txt" "$work/web/link"
+fail_ai resume --manual
+rm "$work/web/link"
+echo 'private' >"$work/web/.env"
+fail_ai resume --manual
+rm "$work/web/.env"
+ai resume --manual >"$root/manual"
+test "$(git rev-list --count "main..$(field branch)")" = 1
+ai abandon
+
+# A scope permits exact files and complete subtrees. The running job keeps its
+# scope even if the operator resets future jobs to the default during a stage.
+for bad in / ../ web/../extensions/ web/../../foo /web/foo src/ .carol/ web/.git/config; do
+  fail_ai scope gemini "$bad"
+done
+fail_ai scope nobody web/scene.json
+ai scope gemini web/scene.json web/assets/
+ai scope claude web/assets/
+prompt=$(ai project gemini 'configure scope')
+[[ "$prompt" == *web/scene.json* && "$prompt" == *web/assets/* ]]
+ai run scoped --manual --revise >"$root/manual"
+art=$(field worktree)
+branch=$(field branch)
+checkout=$(field checkout)
+ai scope gemini --reset
+prompt=$(ai prompt)
+[[ "$prompt" == *web/scene.json* && "$prompt" == *web/assets/* ]]
+echo 'scoped art' >"$art/REPORT.md"
+mkdir -p "$art/web/assets/level" "$art/web/assets-old"
+echo 'tile' >"$art/web/assets/level/tile.txt"
+sed '1s/^/ /' web/scene.json >"$art/web/scene.json"
+echo 'bad asset' >"$art/web/assets-old/tile.txt"
+fail_ai resume --manual
+rm -r "$art/web/assets-old"
+echo 'bad file' >"$art/web/scene.json.bak"
+fail_ai resume --manual
+rm "$art/web/scene.json.bak"
+echo 'const speed = 3' >"$art/web/control.js"
+fail_ai resume --manual
+rm "$art/web/control.js"
+fail_ai resume --manual
+test "$(git rev-list --count "main..$branch")" = 0
+test -z "$(git -C "$checkout" status --porcelain)"
+cmp web/control.js "$checkout/web/control.js"
+cmp web/scene.json "$checkout/web/scene.json"
+cp web/control.js "$art/web/control.js"
+ai resume --manual >"$root/manual"
+code=$(field worktree)
+cmp "$art/web/scene.json" "$code/web/scene.json"
+test "$(cat "$code/web/assets/level/tile.txt")" = tile
+echo 'const speed = 4' >"$code/web/control.js"
+echo 'changed controls' >"$code/REPORT.md"
+ai resume --manual >"$root/manual"
+
+# Even a matching scope cannot enable edits during Claude's first pass.
+review=$(field worktree)
+echo 'inspect tiles' >"$review/REPORT.md"
+echo 'premature' >"$review/web/assets/tile.txt"
+fail_ai resume --manual
+rm "$review/web/assets/tile.txt"
+ai resume --manual >"$root/manual"
+revise=$(field worktree)
+test "$review" != "$revise"
+echo 'revised tiles' >"$revise/REPORT.md"
+echo 'final' >"$revise/web/assets/tile.txt"
+echo 'unrelated' >"$revise/web/new.js"
+fail_ai resume --manual
+rm "$revise/web/new.js"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = done
+test "$(git show "$branch:web/assets/tile.txt")" = final
+test "$(git show "$branch:web/control.js")" = 'const speed = 4'
+ai scope claude --reset
+
+# The optional fourth invocation sees its own review and may edit the game.
+touch "$root/revise"
+ai run task --live --revise
+test "$(field phase)" = done
+branch=$(field branch)
+job=$(field id)
+test "$(tail -n 4 "$root/log")" = $'gemini\ncodex\nclaude\nclaude'
+test "$(git rev-list --count "main..$branch")" = 3
+test "$(git show "$branch:handoff/$job/claude-review.md")" = independent-findings
+test "$(git show "$branch:handoff/$job/claude.md")" = 'handoff by claude'
+test "$(git show "$branch:web/history.txt")" = $'gemini\ncodex\nclaude'
+
+# A prior job's note can be released to just one stage. A rejected commit
+# leaves the central checkout clean and the corrected report gets a revision.
+ai run retry --manual >"$root/manual"
+next=$(field id)
+work=$(field worktree)
+echo "Which asset?" >"$work/REQUEST.txt"
+ai resume --manual >"$root/manual"
+ai provide "$manual" gemini.md
+prompt=$(ai prompt)
+[[ "$prompt" == *art-private-note* && "$prompt" != *implementation-private-note* ]]
+printf 'draft  \n' >"$work/REPORT.md"
+echo 'tile' >"$work/web/new.txt"
+fail_ai resume --manual
+test -z "$(git -C "$(field checkout)" status --porcelain)"
+test ! -f "$(field checkout)/web/new.txt"
+echo 'clean' >"$work/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(ai history "$next" gemini.md.rev-1)" = 'draft  '
+test "$(ai history "$next" gemini.md)" = clean
+test "$(cat "$(field worktree)/web/new.txt")" = tile
+[[ "$(ai prompt)" != *art-private-note* ]]
+ai abandon
+
+# A legacy job remains discoverable and can be abandoned without losing edits.
+mkdir .carol/ai-101
+echo 'unfinished' >.carol/ai-101/pending.txt
+printf '101 %s 1 manual 0\n"task"\n"art"\n"code"\n"review"\n' "$(git rev-parse HEAD)" >.carol/ai-job
+test "$(field legacy)" = True
+test "$(field worktree)" = .carol/ai-101
+fail_ai resume --manual
+fail_ai run replacement --manual
+test "$(field phase)" = manual
+ai abandon
+test "$(field phase)" = abandoned
+test "$(cat .carol/ai-101/pending.txt)" = unfinished
+test -z "$(git status --porcelain)"
+echo 'Carol AI: serial, retry, push, projection, scope, disclosure, review and legacy tests passed.'

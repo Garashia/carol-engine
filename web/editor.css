@@ -163,20 +163,22 @@ textarea{flex:1;resize:none;min-height:0;padding:12px 16px;background:none;borde
 #clear{position:absolute;right:10px;top:8px}
 #pipeline{grid-area:pipe}
 #steps{flex:1;padding:5px 14px;display:grid;grid-template-rows:repeat(3,minmax(44px,1fr))}
-.step{position:relative;display:flex;gap:10px;align-items:center;min-width:0}
+.step{position:relative;display:flex;gap:10px;align-items:center;min-width:0;padding:0;height:100%;text-align:left}
 .step .badge{width:26px;height:26px;border-radius:50%;background:#252c37;display:grid;place-items:center;flex:none}
 .step:nth-child(1) .badge{color:#8abbff;background:#233246}
 .step:nth-child(2) .badge{color:#77e1be;background:#1f3a36}
 .step:nth-child(3) .badge{color:#ffa783;background:#3c2e2a}
 .step:not(:last-child)::after{position:absolute;content:'';left:12px;top:calc(50% + 16px);width:1px;height:calc(100% - 32px);background:#464e5d}
-.step div{min-width:0;flex:1}
+.step .assignment{min-width:0;flex:1}
 .step strong{font-size:12.5px;font-weight:570;color:var(--bright)}
 .step small{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9fa7b5}
 .step em{display:flex;align-items:center;gap:5px;font-size:10px;font-style:normal;text-transform:capitalize;color:#a3adbb}
 .step em::before,#status::before{content:'';height:6px;width:6px;border-radius:50%;background:currentColor}
 .step .running,.step .done,.step .pushing{color:var(--mint)}
 .step .failed{color:#ff9393}
-.step .manual{color:#f2bd62}
+.step .manual,.step .waiting{color:#f2bd62}
+#roleNotes section{margin-top:12px;background:var(--well);padding:10px 14px;border-radius:6px;scroll-margin-top:55px;overflow-wrap:anywhere}
+#roleNotes section p{margin:3px 0}
 footer{display:flex;align-items:center;gap:16px;padding:0 15px;border-top:1px solid var(--line);background:#16191f;color:#979faf;font-size:11px}
 footer span{display:flex;align-items:center;gap:6px}
 #status{color:var(--mint);min-width:55px;text-transform:capitalize}

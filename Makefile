@@ -20,6 +20,7 @@ check: carol
 test: check
 	node tests/runtime.mjs
 	python3 tests/core.py ./carol
+	bash tests/memory.sh ./carol
 	bash tests/pipeline.sh ./carol
 	bash tests/extensions.sh ./carol
 	bash tests/publish.sh ./carol
