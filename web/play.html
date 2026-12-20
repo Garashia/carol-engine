@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ember Vale · Carol</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#100e21;color:#ffe9cb;font:14px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;min-height:100dvh}
+  canvas{display:block;width:min(100vw, calc(177.77vh - 84px));width:min(100vw, calc(177.77dvh - 84px));image-rendering:pixelated;touch-action:none;outline:none}
+  footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:6px;font-size:12px}
+  button{background:#302749;color:inherit;font:inherit;border:0;border-radius:4px;padding:6px 10px;cursor:pointer}
+  @media (pointer:coarse),(max-width:620px){footer span{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <canvas width="640" height="360" tabindex="0" aria-label="左右に移動してジャンプ。光る結晶を集めて門を目指す"></canvas>
+  <footer><span>← → / A D　移動　·　Space　ジャンプ　·　R　リスタート</span>
+    <button id="run">一時停止</button><button id="reset">最初から</button><button id="sound">消音</button>
+  </footer>
+  <div role="alert"></div>
+</main>
+<script type="module">
+  const canvas=document.querySelector('canvas');
+  const run=document.querySelector('#run');
+  const sound=document.querySelector('#sound');
+  const error=err=>{document.querySelector('[role=alert]').textContent=String(err);};
+  try {
+    const {createGame}=await import('./game.js');
+    const res=await fetch('./scene.json');
+    if(!res.ok) throw new Error('scene.json HTTP '+res.status);
+    const scene=await res.json();
+    document.title=scene.name+' · Carol';
+    let muted=false, last;
+    const game=createGame(canvas,scene,{onError:error,onState:({status})=>{
+      if(last===status) return;
+      last=status;
+      run.textContent=status==='playing'?'一時停止':status==='won'?'もう一度':'プレイ';
+    }});
+    run.onclick=()=>{
+      if(game.getState().status==='playing') game.pause();
+      else game.play();
+      canvas.focus();
+    };
+    sound.onclick=()=>{
+      game.setMuted(muted=!muted);
+      sound.textContent=muted?'消音を解除':'消音';
+      canvas.focus();
+    };
+    document.querySelector('#reset').onclick=()=>{game.reset(); game.play(); canvas.focus();};
+    document.addEventListener('visibilitychange',()=>{if(document.hidden) game.pause();});
+    game.play();
+    canvas.focus();
+  } catch(err) {error(err);}
+</script>
+</body>
+</html>

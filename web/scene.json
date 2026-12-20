@@ -1,0 +1,28 @@
+{
+  "name": "Ember Vale",
+  "width": 1690,
+  "height": 360,
+  "gravity": 950,
+  "entities": [
+    {"id":"fox", "type":"player", "name":"Snow Fox", "x":112, "y":232, "w":38, "h":32, "speed":176, "jump":370},
+    {"id":"bluff", "type":"platform", "name":"Pine Bluff", "x":0, "y":264, "w":223, "h":96},
+    {"id":"step", "type":"platform", "name":"Cloud Step", "x":278, "y":216, "w":121, "h":35},
+    {"id":"grove", "type":"platform", "name":"Firefly Grove", "x":464, "y":253, "w":177, "h":107},
+    {"id":"rise", "type":"platform", "name":"Ridge", "x":701, "y":209, "w":92, "h":31},
+    {"id":"thorns", "type":"platform", "name":"Briar Path", "x":836, "y":244, "w":291, "h":116},
+    {"id":"ledge", "type":"platform", "name":"High Shelf", "x":1170, "y":193, "w":96, "h":30},
+    {"id":"meadow", "type":"platform", "name":"Moon Meadow", "x":1326, "y":235, "w":134, "h":125},
+    {"id":"crest", "type":"platform", "name":"Summit", "x":1525, "y":197, "w":165, "h":163},
+    {"id":"shard1", "type":"shard", "name":"Ember 1", "x":203, "y":194, "w":14, "h":22},
+    {"id":"shard2", "type":"shard", "name":"Ember 2", "x":260, "y":160, "w":14, "h":22},
+    {"id":"shard3", "type":"shard", "name":"Ember 3", "x":318, "y":169, "w":14, "h":22},
+    {"id":"shard4", "type":"shard", "name":"Ember 4", "x":482, "y":205, "w":14, "h":22},
+    {"id":"camp", "type":"checkpoint", "name":"Waystone", "x":559, "y":196, "w":28, "h":57},
+    {"id":"shard5", "type":"shard", "name":"Ember 5", "x":742, "y":164, "w":14, "h":22},
+    {"id":"briar", "type":"spikes", "name":"Briars", "x":981, "y":225, "w":36, "h":19},
+    {"id":"shard6", "type":"shard", "name":"Ember 6", "x":994, "y":161, "w":14, "h":22},
+    {"id":"shard7", "type":"shard", "name":"Ember 7", "x":1208, "y":147, "w":14, "h":22},
+    {"id":"shard8", "type":"shard", "name":"Ember 8", "x":1410, "y":185, "w":14, "h":22},
+    {"id":"gate", "type":"goal", "name":"Sun Gate", "x":1597, "y":120, "w":58, "h":77}
+  ]
+}

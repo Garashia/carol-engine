@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17191f">
+  <title>Carol · Scene editor</title>
+  <link rel="stylesheet" href="./editor.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <div class="project toolbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><path fill="#67e4bc" d="M16 1 30 9 24 12.5 16 8 8 12.5V21L2 24V9Z"/><path fill="#3dbf9e" d="M3.8 25 10 21.5 16 25 24 20.4 30 24 16 32Z"/><path fill="#aeffe3" d="M16 10.5 21.8 14 16 17.5 10 14Z"/></svg>
+      Carol
+    </div>
+    <span class="separator"></span>
+    <div class="dropdown">
+      <button id="menuToggle" class="label-button" title="プロジェクト" aria-expanded="false" aria-controls="fileMenu"><span id="projectName">Project</span><span data-icon="down"></span></button>
+      <div id="fileMenu" class="menu" hidden>
+        <button id="settings" data-icon="sliders">Scene settings</button>
+        <button id="importScene" data-icon="upload">Import scene…</button>
+        <button id="download" data-icon="download">Export scene.json</button>
+        <a href="./play.html" target="_blank" rel="noopener" data-icon="open">Open saved game</a>
+      </div>
+    </div>
+    <div class="toolbar history">
+      <span class="separator"></span>
+      <button id="undo" data-icon="undo" title="元に戻す (⌘/Ctrl Z)" disabled></button>
+      <button id="redo" data-icon="redo" title="やり直す (⌘/Ctrl Shift Z)" disabled></button>
+    </div>
+    <input type="file" accept=".json,application/json" id="file" hidden>
+  </div>
+  <div class="transport toolbar">
+    <button id="play" data-icon="play" title="プレイ (F5)"><span>Play</span></button>
+    <button id="pause" data-icon="pause" title="一時停止 (F5)" disabled></button>
+    <button id="stop" data-icon="stop" title="停止して編集に戻る (Esc)" disabled></button>
+  </div>
+  <div class="actions toolbar">
+    <a href="./play.html" data-icon="open" id="launch" title="保存済みのゲームを別タブで開く" target="_blank" rel="noopener">Open game</a>
+    <button id="save" data-icon="save" title="保存 (⌘/Ctrl S)"><span>Save</span></button>
+    <button id="help" data-icon="help" title="操作ガイド (?)"></button>
+  </div>
+</header>
+<main>
+  <section id="hierarchy">
+    <div class="heading">
+      <h2 data-icon="layers">Scene</h2>
+      <div class="toolbar">
+        <button data-icon="collapse" id="collapse" title="グループを折りたたむ／展開する"></button>
+        <div class="dropdown">
+          <button id="add" data-icon="plus" title="オブジェクトを追加" aria-controls="addMenu" aria-expanded="false"></button>
+          <div id="addMenu" hidden class="menu end"></div>
+        </div>
+      </div>
+    </div>
+    <label class="search" data-icon="search"><input id="filter" type="search" aria-label="シーンを検索" placeholder="Find object" autocomplete="off"></label>
+    <div id="tree" class="scroll"></div>
+  </section>
+  <section id="viewport">
+    <div class="heading">
+      <h2 data-icon="frame">Viewport</h2>
+      <div class="toolbar tools">
+        <button id="select" data-icon="cursor" title="選択・移動 (V)" aria-pressed="true"></button>
+        <button id="hand" data-icon="hand" title="カメラ移動 (H)" aria-pressed="false"></button>
+        <button id="grid" data-icon="grid" title="16pxグリッドとスナップ (G)" aria-pressed="false"></button>
+      </div>
+      <div class="toolbar view-options">
+        <span id="resolution">640 × 360</span>
+        <button data-icon="sound" id="sound" title="効果音を切り替え"></button>
+        <button data-icon="maximize" id="maximize" title="表示を拡大／元に戻す"></button>
+      </div>
+    </div>
+    <div id="stage">
+      <div id="display" data-mode="select">
+        <canvas id="preview" width="640" height="360" aria-label="ゲーム画面" tabindex="0"></canvas>
+        <div id="guides" hidden></div>
+        <div id="outline" hidden><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div id="message" role="status" hidden></div>
+    </div>
+  </section>
+  <section id="inspector">
+    <div class="heading">
+      <h2 data-icon="sliders">Inspector</h2>
+      <div class="toolbar">
+        <button id="duplicate" data-icon="copy" title="複製 (⌘/Ctrl D)"></button>
+        <button id="remove" data-icon="trash" title="削除 (Del)"></button>
+      </div>
+    </div>
+    <div id="fields" class="scroll"></div>
+  </section>
+  <section id="browser">
+    <nav class="heading" aria-label="開発ツール">
+      <button id="systemTab" data-icon="browser" aria-controls="system" aria-pressed="true">System Browser</button>
+      <button id="workTab" data-icon="terminal" aria-controls="workspace" aria-pressed="false">Workspace</button>
+      <button id="logTab" data-icon="log" aria-controls="transcript" aria-pressed="false">Transcript</button>
+      <span id="sourceLabel" data-icon="file">engine.js</span>
+    </nav>
+    <div id="system">
+      <div class="list-col"><h3>Classes</h3><div class="scroll" id="classes"></div></div>
+      <div class="list-col"><h3>Methods</h3><div class="scroll" id="methods"></div></div>
+      <div class="scroll" id="code"><pre id="source"></pre></div>
+    </div>
+    <div id="workspace" hidden>
+      <textarea aria-label="ワークスペース" id="input" autocomplete="off" autocapitalize="off" spellcheck="false">fox inspect.
+fox moveBy: 16 y: 0.
+fox speed: 200.</textarea>
+      <div class="work-tools">
+        <span>選択範囲またはカーソル行を実行</span>
+        <button id="examples" data-icon="help">Examples</button>
+        <button id="execute" data-icon="play">Do it</button>
+      </div>
+    </div>
+    <div id="transcript" hidden>
+      <div class="scroll" id="output" role="log"></div>
+      <button id="clear" data-icon="trash" title="ログを消去"></button>
+    </div>
+  </section>
+  <section id="pipeline">
+    <div class="heading"><h2 data-icon="pipeline">AI Pipeline</h2><div class="toolbar">
+      <button id="pipelineHelp" data-icon="info" title="直列パイプラインの使い方"></button>
+      <button id="refresh" data-icon="refresh" title="最新の状態を取得"></button>
+    </div></div>
+    <div id="steps" class="scroll"></div>
+  </section>
+</main>
+<footer>
+  <span id="status">Loading</span>
+  <span id="objectCount"></span>
+  <span class="shortcut"><kbd>←</kbd><kbd>→</kbd> Move <kbd>Space</kbd> Jump</span>
+  <span id="sync"></span>
+  <span id="renderer" data-icon="monitor">Canvas 2D</span>
+</footer>
+<dialog id="guide">
+  <div class="heading"><h2 data-icon="help">Carol · 操作ガイド</h2><button id="closeGuide" data-icon="close" title="閉じる"></button></div>
+  <div class="guide-content">
+    <h4>シーンを編集</h4>
+    <p>Scene または画面内でオブジェクトを選択し、ドラッグするか Inspector で数値を変更します。編集中にゲームの状態はリセットされます。シーン名を選ぶと重力などを変更できます。</p>
+    <p><kbd>V</kbd> 選択　<kbd>H</kbd> カメラ移動　<kbd>G</kbd> 16px スナップ　<kbd>F</kbd> 選択を中央に</p>
+    <p><kbd>F5</kbd> 再生・一時停止　<kbd>Esc</kbd> 停止　<kbd>?</kbd> 操作ガイド</p>
+    <p>Save は Carol サーバーで scene.json を保存します。静的サイトでは JSON をダウンロードします。次回は左上のプロジェクト名 → Import scene で読み込めます。Open game は保存済みのシーンを開きます。</p>
+    <h4 id="guideWork">Workspace</h4>
+    <p>対象は ID、現在の選択 <code>it</code>、<code>scene</code>、<code>game</code>。1行1命令で、選択範囲またはカーソル行を <kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd> で実行します。結果は Transcript に表示されます。</p>
+    <pre>it inspect.
+fox moveBy: 10 y: -20.
+fox speed: 220.
+scene gravity: 950.
+game play.
+game pause.
+game reset.</pre>
+    <h4 id="guidePipeline">AI Pipeline</h4>
+    <p id="pipelineNote"></p>
+  </div>
+</dialog>
+<script type="module" src="./editor.js"></script>
+</body>
+</html>

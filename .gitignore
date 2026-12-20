@@ -1,0 +1,13 @@
+/carol
+/build/
+/dist/
+/.carol/
+/.carol-*
+/node_modules/
+.env
+.env.*
+*.log
+*.o
+*.d
+.DS_Store
+__pycache__/

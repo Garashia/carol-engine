@@ -1,0 +1,80 @@
+#include "carol.hpp"
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <unistd.h>
+
+namespace {
+const char* help = R"(Carol Engine 0.1.0  ·  Canvas 2D + a serial AI workbench
+Run from a project root.
+
+  carol serve [port]                         open the local editor server (4173)
+  carol check                                validate scene and project files
+  carol new DIRECTORY                        copy a standalone project template
+  carol scene list | get ID | move ID X Y    inspect and place entities
+  carol scene set ID KEY VALUE               edit a numeric or string property
+  carol scene add 'JSON' | remove ID         change the scene
+  carol ai plan "task"                       preview Gemini -> ChatGPT -> Claude
+  carol ai role PROVIDER "instructions"      set a local role
+  carol ai run "task" --manual|--live [--push]
+  carol ai resume --manual|--live [--push]
+  carol ai status | prompt | abandon
+  carol ext build cpp|rust|wasm|lua SOURCE [fengari-web.js]
+  carol ext run python|go SCRIPT [ARG...]    run a trusted development tool
+  carol ext check | list | remove FILENAME
+  carol pack                                 offline studio and player HTML (stock template)
+  carol build | preview [port]               export or serve game only (4174)
+  carol publish OWNER/NAME [--public [--update]]
+  carol doctor                               locate optional dependencies
+
+Only --live starts external AI tools. --push sends commits to Git origin.
+Publishing is a dry run unless --public is supplied. See README.md.
+)";
+int port(const carol::Args& args, int fallback) {
+    if (args.empty()) return fallback;
+    if (args.size() == 1 && args[0].find_first_not_of("0123456789") == std::string::npos) {
+        const int p = std::stoi(args[0]);
+        if (p > 0 && p <= 65535) return p;
+    }
+    throw std::runtime_error("expected a port from 1 to 65535");
+}
+void doctor() {
+    std::cout << "Executable paths only; verify versions and sign-in separately.\n";
+    const auto path = std::getenv("PATH");
+    for (auto tool : {"git", "gh", "gemini", "agy", "codex", "claude", "python3", "go", "clang++", "wasm-ld", "rustc", "node"}) {
+        std::istringstream dirs(path ? path : "");
+        std::string dir, match;
+        while (std::getline(dirs, dir, ':')) {
+            auto file = carol::Path(dir) / tool;
+            if (std::filesystem::is_regular_file(file) && !access(file.c_str(), X_OK)) { match = file; break; }
+        }
+        std::cout << tool << "\t" << (match.empty() ? "not found" : match) << '\n';
+    }
+}
+}
+
+int main(int argc, char** argv) {
+    using namespace carol;
+    try {
+        const std::string cmd = argc < 2 ? "--help" : argv[1];
+        Args a(argv + (argc < 2 ? 1 : 2), argv + argc);
+        if (cmd == "--help" || cmd == "-h" || cmd == "help") std::cout << help;
+        else if (cmd == "--version") std::cout << "Carol 0.1.0\n";
+        else if (cmd == "doctor" && a.empty()) doctor();
+        else if (cmd == "serve") { check_project(); return serve(port(a, 4173), false); }
+        else if (cmd == "preview") { auto p = port(a, 4174); build_game(); return serve(p, true); }
+        else if (cmd == "check" && a.empty()) { check_project(); std::cout << "Project OK\n"; }
+        else if (cmd == "pack" && a.empty()) pack();
+        else if (cmd == "build" && a.empty()) build_game();
+        else if (cmd == "new" && a.size() == 1) new_project(a[0]);
+        else if (cmd == "publish" && !a.empty()) { build_game(); return publish(a); }
+        else if (cmd == "scene") return scene(a);
+        else if (cmd == "ai") return pipeline(a);
+        else if (cmd == "ext") return extensions(a);
+        else throw std::runtime_error("unknown command or arguments; see carol --help");
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "carol: " << e.what() << '\n';
+        return 1;
+    }
+}
