@@ -559,47 +559,89 @@ on('save',async()=>{
   finally {$('save').disabled=false;}
 });
 
-const defaultSteps=[
-  {provider:'Gemini',role:'Art direction',mode:'edit'},
-  {provider:'ChatGPT',role:'Implementation',mode:'edit'},
-  {provider:'Claude',role:'Independent review',mode:'review'}
-];
+const candidates=['ChatGPT','Claude','Gemini'];
+const modes={unassigned:'未割り当て',review:'独立レビュー',followup:'追加レビュー',revise:'修正',legacy:'旧版',edit:'編集'};
+const phaseNotes={
+  idle:'最初の担当は自由に選べます。',
+  unassigned:'次の担当を選び、ai assign で作業内容を指定してください。',
+  planning:'計画担当が分担案を作る段階です。手動の場合は ai prompt で指示を確認してください。',
+  proposed:'分担案が届きました。./carol ai proposal で確認してください。',
+  waiting:'履歴の要請があります。./carol ai request で確認してください。',
+  failed:'./carol ai status で作業場所を確認し、エラーを解消してから再開してください。'
+};
+
+function assignmentExample(slug,mode,role) {
+  const text="./carol ai assign "+slug+" "+mode+" '"+role+"'";
+  const row=el('div',undefined,'assignment-example');
+  const copy=el('button');
+  copy.title=modes[mode]+'の指名例をコピー';
+  copy.setAttribute('aria-label',copy.title);
+  copy.append(icon('copy'));
+  copy.addEventListener('click',async()=>{
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent='コピー済み';
+    } catch {
+      copy.textContent='手動でコピー';
+    }
+  });
+  row.append(el('code',text),copy);
+  return row;
+}
+
 async function pipeline(requested=false) {
-  let steps=defaultSteps, info='標準の担当順。静的サイトでは進行状況を取得できません。';
+  let steps=candidates.map(provider=>({provider,mode:'unassigned'}));
+  let info='ローカルの進行状況を取得できません。候補とコマンド例を表示しています。';
+  let phase,lead;
   try {
     const result=await fetch('./api/pipeline',{cache:'no-store'});
     if (!result.ok) throw Error('No local pipeline');
     const state=await result.json();
-    if (!Array.isArray(state.steps) || state.steps.length!==3) throw Error('Invalid pipeline');
+    if (!Array.isArray(state.steps) || state.steps.length!==candidates.length ||
+        !candidates.every(name=>state.steps.some(step=>step.provider===name))) throw Error('Invalid pipeline');
     sceneAPI=true;
     steps=state.steps;
-    info='現在の状態　'+(state.phase || 'idle')+'　'+(state.branch || '');
-    if (state.phase==='waiting') info+='　履歴の要請があります。./carol ai request で内容を確認してください。';
-    if (state.legacy) info+='　旧版のジョブです。0.1 で完了するか、再開を取りやめてください。';
+    phase=state.phase;
+    lead=state.lead;
+    info=[phase,state.branch,phaseNotes[phase]].filter(Boolean).join('　');
+    if (state.legacy) info+='　旧版で開始したジョブです。';
     if (requested) notice('Pipeline updated');
   } catch {
-    if (requested) notice('ローカル接続なし。標準の担当順を表示しています。');
+    if (requested) notice(info);
   }
   $('pipelineNote').textContent=info;
   $('roleNotes').replaceChildren();
   $('steps').replaceChildren();
   $('steps').title=info;
   for (const step of steps) {
-    const item=el('button',undefined,'step');
-    const mode=({review:'独立レビュー',followup:'追加レビュー',revise:'修正',legacy:'旧版',edit:'編集'})[step.mode] || '編集';
+    const slug=step.provider.toLowerCase();
+    const mode=modes[step.mode] || modes.unassigned;
+    const unassigned=mode===modes.unassigned;
+    const planning=lead===slug && (phase==='planning' || phase==='proposed');
+    const status=planning?phase:unassigned?'candidate':step.status;
     const readOnly=step.mode==='review' || step.mode==='followup';
-    const scope=readOnly?'ゲームは読み取り専用':step.scope?.length?step.scope.join('　'):'web/　extensions/';
+    const paths=step.scope?.length?step.scope.join('　'):'web/　extensions/';
+    const scope=readOnly?'ゲームは読み取り専用':(unassigned?'編集を任せる場合の範囲　':'編集範囲　')+paths;
     const note=el('section');
-    note.id='scope-'+step.provider.toLowerCase();
-    note.append(el('h4',step.provider+' · '+mode),el('p',step.role),el('code',scope));
+    note.id='scope-'+slug;
+    note.append(el('h4',step.provider+' · '+(planning?'分担案の作成':mode)));
+    if (step.role && !unassigned) note.append(el('p',step.role));
+    note.append(el('p',scope));
+    if (unassigned) note.append(el('p','指名待ちのときに、どちらか一方を選び、依頼文を変更して使います。'),
+      assignmentExample(slug,'edit','月明かりを調整する'),
+      assignmentExample(slug,'review','足場を検証する'));
     $('roleNotes').append(note);
+    const item=el('button',undefined,'step');
+    item.setAttribute('aria-haspopup','dialog');
     item.addEventListener('click',()=>guide(note.id));
     const badge=el('span',undefined,'badge');
-    badge.append(icon(String(step.provider).toLowerCase()));
+    badge.append(icon(slug));
     const description=el('span',undefined,'assignment');
-    description.append(el('strong',step.provider),el('small',readOnly||step.mode==='revise'?mode:step.role));
-    item.title=step.provider+' · '+mode+' · '+scope;
-    item.append(badge,description,el('em',step.status || 'default',step.status));
+    const summary=planning?'分担案の作成':unassigned?mode:mode+(step.role?' · '+step.role:'');
+    description.append(el('strong',step.provider),el('small',summary));
+    item.title=step.provider+' · '+summary+' · '+scope;
+    const label=({candidate:'指名例',planning:'計画中',proposed:'承認待ち'})[status] || status;
+    item.append(badge,description,el('em',label,status));
     $('steps').append(item);
   }
   if (scene) historyState();

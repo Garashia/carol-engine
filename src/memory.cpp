@@ -13,7 +13,7 @@ namespace fs = std::filesystem;
 using std::string;
 const Path store = ".carol/memory";
 const Path records = ".carol/history";
-const Context roles{"gemini", "chatgpt", "claude"};
+const Context providers{"gemini", "chatgpt", "claude"};
 const Context keys{"vision", "rules", "interfaces"};
 constexpr std::size_t contextLimit = 24 * 1024;
 constexpr std::size_t archiveLimit = 2 * 1024 * 1024;
@@ -45,9 +45,13 @@ bool directory(const Path& dir, bool create = false) {
     return true;
 }
 
+bool validProvider(const string& target) {
+    return std::find(providers.begin(), providers.end(), target) != providers.end();
+}
+
 bool validNote(const string& kind, const string& target) {
     return (kind == "decision" || kind == "failure" || kind == "interface" || kind == "task")
-        && (target == "all" || std::find(roles.begin(), roles.end(), target) != roles.end());
+        && (target == "all" || validProvider(target));
 }
 
 struct Note {
@@ -70,24 +74,24 @@ struct State {
         return out.str();
     }
 
-    string render(const string& role, bool independent = false) const {
+    string render(const string& target, bool independent = false) const {
         string result;
         for (size_t k = 0; k < keys.size(); ++k)
             if (!shared[k].empty()) result += keys[k] + " " + quote_json(shared[k]) + "\n";
         for (const auto& n : notes) {
-            if (n.target != "all" && n.target != role) continue;
+            if (n.target != "all" && n.target != target) continue;
             if (independent && n.kind != "task" && n.kind != "interface") continue;
             result += n.kind + " #" + std::to_string(n.id) + " " + quote_json(n.text) + "\n";
         }
         require(result.size() <= contextLimit,
-                "memory exceeds 24 KiB for " + role + ". Shorten entries or remove notes.");
+                "memory exceeds 24 KiB for " + target + ". Shorten entries or remove notes.");
         return result;
     }
 
     Context project() const {
         Context result;
-        for (size_t i = 0; i < roles.size(); ++i)
-            result[i] = render(roles[i]);
+        for (size_t i = 0; i < providers.size(); ++i)
+            result[i] = render(providers[i]);
         return result;
     }
 };
@@ -126,7 +130,11 @@ bool validFile(const string& name, size_t limit = 160) {
 } // namespace
 
 Context project() { return load().project(); }
-string review() { return load().render("claude", true); }
+string review(const string& slug) {
+    require(validProvider(slug), "unknown reviewer: use gemini, chatgpt or claude");
+    return load().render(slug, true);
+}
+string planning() { return load().render("all", true); }
 
 int configure(const Args& a) {
     if (a.empty() || a == Args{"help"} || a == Args{"--help"}) {

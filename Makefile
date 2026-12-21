@@ -19,6 +19,7 @@ check: carol
 	./carol check
 test: check
 	node tests/runtime.mjs
+	node tests/playtest_test.mjs ./carol
 	python3 tests/core.py ./carol
 	bash tests/memory.sh ./carol
 	bash tests/pipeline.sh ./carol

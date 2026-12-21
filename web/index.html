@@ -123,7 +123,7 @@ fox speed: 200.</textarea>
       <button id="pipelineHelp" data-icon="info" title="直列パイプラインの使い方"></button>
       <button id="refresh" data-icon="refresh" title="最新の状態を取得"></button>
     </div></div>
-    <div id="steps" class="scroll"></div>
+    <div id="steps" class="scroll" aria-live="polite"></div>
   </section>
 </main>
 <footer>
@@ -152,9 +152,14 @@ game pause.
 game reset.</pre>
     <h4 id="guidePipeline">AI Pipeline</h4>
     <p id="pipelineNote"></p>
+    <p>担当と順番はジョブごとに決めます。候補を選ぶと、編集または独立レビューの指名例が表示されます。コマンドはプロジェクト直下のターミナルで実行します。</p>
+    <p>自分で順番に指名する場合、最初に一度だけ実行します。</p>
+    <pre>./carol ai run '月夜のステージを作る' --manual</pre>
     <div id="roleNotes"></div>
-    <p>各担当には現在のゲームと担当用の指示を渡します。Claude は最初にゲームを編集せず検証します。担当別の指示はターミナルで確認できます。</p>
-    <pre>./carol ai project claude "作業内容"</pre>
+    <h4>最初の AI に分担案を頼む</h4>
+    <p>新しいジョブで外部 AI を起動する例です。<code>--lead</code> には任意の候補を指定できます。提案を確認してから、採用する場合だけ <code>ai approve</code> で承認します。</p>
+    <pre>./carol ai run '月夜のステージを作る' --lead chatgpt --live
+./carol ai proposal</pre>
   </div>
 </dialog>
 <script type="module" src="./editor.js"></script>

@@ -86,18 +86,33 @@ fail_ai() {
 }
 field() { ai status | python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 
+# Providers are candidates, without implicit instructions or review privileges.
+ai status | python3 -c '
+import json,sys
+steps = json.load(sys.stdin)["steps"]
+assert sorted(s["provider"] for s in steps) == ["ChatGPT", "Claude", "Gemini"]
+assert all(s["mode"] == "unassigned" and s["role"] == "" for s in steps)
+'
+
+# Pin the original workflow explicitly for serial handoff and retry tests.
+classic=(--step gemini edit 'scene spec' --step chatgpt edit implement --step claude review test)
 ai role gemini 'scene spec "日本語"'
+ai plan preview --step gemini edit @saved | tail -1 | python3 -c '
+import json,sys
+assert json.load(sys.stdin)["steps"][0]["role"] == "scene spec \"日本語\""
+'
+[[ "$(ai plan preview)" != *"scene spec"* ]]
 ai run 'preview' | grep 'PREVIEW' >/dev/null
 test "$(field phase)" = idle
 test ! -e "$root/log"
 fail_ai run 'preview' --push
 echo untouched >dirty
-fail_ai run task --live
+fail_ai run task "${classic[@]}" --live
 test "$(cat dirty)" = untouched
 rm dirty
 
 touch "$root/fail" "$root/verify-remote"
-fail_ai run 'task $(touch INJECTED)' --live --push
+fail_ai run 'task $(touch INJECTED)' "${classic[@]}" --live --push
 test "$(field phase)" = failed
 test "$(cat "$root/log")" = $'gemini\ncodex'
 test "$(git branch --show-current)" = main
@@ -130,14 +145,14 @@ rm "$root/verify-remote"
 # A rejected checkpoint push must retry the same commit, not the model.
 printf '#!/bin/sh\nexit 1\n' >"$root/origin/hooks/pre-receive"
 chmod +x "$root/origin/hooks/pre-receive"
-fail_ai run task --live --push
+fail_ai run task "${classic[@]}" --live --push
 test "$(field phase)" = pushing
 rm "$root/origin/hooks/pre-receive"
 ai resume --live --push
 test "$(wc -l <"$root/log")" = 7
 
 touch "$root/no-report"
-fail_ai run task --live
+fail_ai run task "${classic[@]}" --live
 test "$(field phase)" = failed
 rm "$root/no-report"
 touch "$root/outside"
@@ -146,7 +161,7 @@ test "$(git rev-list --count "main..$(field branch)")" = 0
 rm "$root/outside"
 ai abandon
 touch "$root/bad-scene"
-fail_ai run task --live
+fail_ai run task "${classic[@]}" --live
 test "$(field phase)" = failed
 test "$(git rev-list --count "main..$(field branch)")" = 0
 rm "$root/bad-scene"
@@ -154,7 +169,7 @@ ai abandon
 
 # A manual handoff carries game files forward but does not reveal prior notes.
 ai memory set vision 'vision-at-start'
-ai run manual --manual >"$root/manual"
+ai run manual "${classic[@]}" --manual >"$root/manual"
 test "$(field phase)" = manual
 manual=$(field id)
 branch=$(field branch)
@@ -212,7 +227,7 @@ test "$(ai history "$job" claude.md)" = independent-findings
 test "$(wc -l <"$root/log")" = 10
 
 # Other stages can ask without a report, and a denied request stays private.
-ai run deny --manual >"$root/manual"
+ai run deny "${classic[@]}" --manual >"$root/manual"
 echo 'request denied in test' >"$(field worktree)/REQUEST.txt"
 ai resume --manual >"$root/manual"
 test "$(field phase)" = waiting
@@ -243,7 +258,7 @@ ai scope gemini web/scene.json web/assets/
 ai scope claude web/assets/
 prompt=$(ai project gemini 'configure scope')
 [[ "$prompt" == *web/scene.json* && "$prompt" == *web/assets/* ]]
-ai run scoped --manual --revise >"$root/manual"
+ai run scoped "${classic[@]}" --manual --revise >"$root/manual"
 art=$(field worktree)
 branch=$(field branch)
 checkout=$(field checkout)
@@ -299,7 +314,7 @@ ai scope claude --reset
 
 # The optional fourth invocation sees its own review and may edit the game.
 touch "$root/revise"
-ai run task --live --revise
+ai run task "${classic[@]}" --live --revise
 test "$(field phase)" = done
 branch=$(field branch)
 job=$(field id)
@@ -311,7 +326,7 @@ test "$(git show "$branch:web/history.txt")" = $'gemini\ncodex\nclaude'
 
 # A prior job's note can be released to just one stage. A rejected commit
 # leaves the central checkout clean and the corrected report gets a revision.
-ai run retry --manual >"$root/manual"
+ai run retry "${classic[@]}" --manual >"$root/manual"
 next=$(field id)
 work=$(field worktree)
 echo "Which asset?" >"$work/REQUEST.txt"
@@ -332,6 +347,203 @@ test "$(cat "$(field worktree)/web/new.txt")" = tile
 [[ "$(ai prompt)" != *art-private-note* ]]
 ai abandon
 
+# Switch to a mock that checks the assigned work, independent of provider order.
+cat >"$root/bin/provider" <<'DYNAMIC'
+#!/usr/bin/env bash
+set -eu
+name=${0##*/}
+prompt=${!#}
+test ! -e PLAN.txt
+test ! -e handoff
+test ! -e REPORT.md
+if [[ "$prompt" == *PLAN.txt* ]]; then
+  echo "$name:planning" >>"$fixture/calls"
+  [[ "$prompt" == *common-contract* ]]
+  [[ "$prompt" != *private-* && "$prompt" != *old-judgment* ]]
+  cp "$fixture/plan" PLAN.txt
+  exit 0
+fi
+echo "$name" >>"$fixture/calls"
+[[ "$prompt" == *REPORT.md* ]]
+if test -e "$fixture/stop"; then
+  echo 'unfinished' >web/partial.txt
+  exit 9
+fi
+case "$name" in
+  claude)
+    [[ "$prompt" == *visual-design* && "$prompt" == *private-claude* ]]
+    [[ "$prompt" != *private-gemini* && "$prompt" != *level-review* ]]
+    echo 'art' >web/changes.txt
+    echo 'artist-finding' >REPORT.md
+    ;;
+  gemini)
+    [[ "$prompt" == *level-review* && "$prompt" == *private-gemini* ]]
+    [[ "$prompt" != *private-claude* && "$prompt" != *artist-finding* ]]
+    test "$(cat web/changes.txt)" = art
+    if [[ "$prompt" == *review-finding* ]]; then
+      [[ "$prompt" == *old-judgment* ]]
+      echo 'fix' >>web/changes.txt
+      echo 'fixed-finding' >REPORT.md
+    else
+      [[ "$prompt" != *old-judgment* ]]
+      echo 'review-finding' >REPORT.md
+    fi
+    ;;
+  codex)
+    [[ "$prompt" == *implement-game* && "$prompt" == *private-codex* ]]
+    [[ "$prompt" != *review-finding* && "$prompt" != *fixed-finding* ]]
+    echo 'controls' >>web/changes.txt
+    echo 'controls-finding' >REPORT.md
+    ;;
+  *) exit 1;;
+esac
+DYNAMIC
+: >"$root/calls"
+ai memory set interfaces common-contract
+ai memory add decision all old-judgment >/dev/null
+ai memory add task gemini private-gemini >/dev/null
+ai memory add task chatgpt private-codex >/dev/null
+ai memory add task claude private-claude >/dev/null
+
+# No model calls without assignment. Reject invalid steps before starting a job.
+fail_ai run clash --live --lead claude --step gemini edit level
+fail_ai run duplicate --live --step gemini edit first --step gemini review second
+fail_ai run bad-mode --live --step gemini deploy release
+ai run flexible --live >"$root/manual"
+test "$(field phase)" = unassigned
+test -z "$(field worktree)"
+fail_ai assign other edit test
+fail_ai assign claude deploy release
+test ! -s "$root/calls"
+ai assign chatgpt review '先に動作を調べる' >"$root/manual"
+test "$(field phase)" = manual
+work=$(field worktree)
+prompt=$(ai prompt)
+[[ "$prompt" == *先に動作を調べる* && "$prompt" == *private-codex* && "$prompt" != *old-judgment* ]]
+echo 'first-impression' >"$work/REPORT.md"
+echo 'changed' >"$work/web/control.js"
+fail_ai resume --manual
+cp web/control.js "$work/web/control.js"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = unassigned
+fail_ai assign chatgpt edit again
+ai assign gemini review inspect >"$root/manual"
+echo 'reason?' >"$(field worktree)/REQUEST.txt"
+echo 'second-impression' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = waiting
+ai provide current chatgpt.md
+prompt=$(ai prompt)
+[[ "$prompt" == *first-impression* && "$prompt" == *second-impression* ]]
+echo 'checked' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+ai assign claude edit '照明調整' >"$root/manual"
+prompt=$(ai prompt)
+[[ "$prompt" == *照明調整* && "$prompt" != *first-impression* && "$prompt" != *second-impression* ]]
+echo 'done' >"$(field worktree)/REPORT.md"
+echo 'lights' >"$(field worktree)/web/lights.txt"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = done
+test "$(git show "$(field branch):web/lights.txt")" = lights
+test ! -s "$root/calls"
+
+# Failed work remains available for inspection but must not follow a replacement.
+touch "$root/stop"
+fail_ai run replace --live --step gemini edit first --step claude review stale
+rm "$root/stop"
+test "$(field phase)" = failed
+old=$(field worktree)
+ai assign claude edit 'new role' >"$root/manual"
+test "$old" != "$(field worktree)"
+test ! -e "$(field worktree)/web/partial.txt"
+test -n "$(find .carol -name partial.txt -type f -print -quit)"
+[[ "$(ai prompt)" == *"new role"* && "$(ai prompt)" != *stale* ]]
+ai assign chatgpt edit replacement >"$root/manual"
+echo 'ok' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = unassigned
+ai abandon
+
+# Moving the second provider ahead must not bring a later review forward.
+ai run reorder --manual "${classic[@]}" >"$root/manual"
+ai assign chatgpt edit 'first' >"$root/manual"
+echo 'done' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = unassigned
+ai status | python3 -c '
+import json,sys
+steps = json.load(sys.stdin)["steps"]
+assert [(s["provider"], s["mode"], s["role"]) for s in steps] == [
+    ("ChatGPT", "edit", "first"), ("Gemini", "unassigned", ""), ("Claude", "review", "test")]
+'
+ai abandon
+
+# A lead may suggest an order, including a reviewer in the middle, but has no
+# authority to advance into the first assignment or alter the game snapshot.
+: >"$root/calls"
+printf 'claude edit visual-design\ngemini review level-review\nchatgpt edit implement-game\n' >"$root/plan"
+ai run delegated --live --lead chatgpt --revise --pause >"$root/manual"
+test "$(field phase)" = proposed
+test "$(cat "$root/calls")" = codex:planning
+[[ "$(ai proposal)" == *visual-design* ]]
+echo 'gemini edit overwritten' >"$(field worktree)/PLAN.txt"
+[[ "$(ai proposal)" == *visual-design* ]]
+test "$(git rev-list --count "main..$(field branch)")" = 0
+fail_ai resume --live
+ai approve >"$root/manual"
+test "$(field phase)" = manual
+test "$(cat "$root/calls")" = codex:planning
+ai status | python3 -c '
+import json,sys
+steps = json.load(sys.stdin)["steps"]
+assert [(s["provider"], s["mode"]) for s in steps] == [
+    ("Claude", "edit"), ("Gemini", "review"), ("ChatGPT", "edit")]
+'
+ai resume --live >"$root/manual"
+test "$(field phase)" = manual
+test "$(cat "$root/calls")" = $'codex:planning\nclaude'
+ai resume --live >"$root/manual"
+test "$(field phase)" = manual
+test "$(cat "$root/calls")" = $'codex:planning\nclaude\ngemini\ngemini'
+ai resume --live >"$root/manual"
+test "$(field phase)" = done
+test "$(tail -1 "$root/calls")" = codex
+job=$(field id)
+branch=$(field branch)
+test "$(git rev-list --count "main..$branch")" = 3
+test "$(git show "$branch:web/changes.txt")" = $'art\nfix\ncontrols'
+test "$(git show "$branch:handoff/$job/gemini-review.md")" = review-finding
+test "$(git show "$branch:handoff/$job/gemini.md")" = fixed-finding
+test -z "$(git ls-tree -r "$branch" -- PLAN.txt .carol)"
+
+# A partial proposal may be rejected in favor of an operator assignment.
+ai run choose --manual --lead claude >"$root/manual"
+test "$(field phase)" = planning
+work=$(field worktree)
+echo 'gemini edit ignored' >"$work/PLAN.txt"
+echo 'forbidden' >"$work/web/illegal.txt"
+fail_ai resume --manual
+test ! -e "$(field checkout)/web/illegal.txt"
+ai abandon
+ai run choose --manual --lead claude >"$root/manual"
+echo 'gemini edit ignored' >"$(field worktree)/PLAN.txt"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = proposed
+ai assign chatgpt edit 'new task' >"$root/manual"
+[[ "$(ai prompt)" == *"new task"* && "$(ai prompt)" != *ignored* ]]
+fail_ai approve
+ai abandon
+
+# A plan cannot grant unsupported powers or claim the same provider twice.
+for invalid in 'gemini deploy release' 'other edit unknown' 'gemini edit @saved' $'claude edit x\nclaude review y'; do
+  ai run invalid --manual --lead gemini >"$root/manual"
+  echo "$invalid" >"$(field worktree)/PLAN.txt"
+  fail_ai resume --manual
+  fail_ai approve
+  test "$(git rev-list --count "main..$(field branch)")" = 0
+  ai abandon
+done
+
 # A legacy job remains discoverable and can be abandoned without losing edits.
 mkdir .carol/ai-101
 echo 'unfinished' >.carol/ai-101/pending.txt
@@ -339,10 +551,10 @@ printf '101 %s 1 manual 0\n"task"\n"art"\n"code"\n"review"\n' "$(git rev-parse H
 test "$(field legacy)" = True
 test "$(field worktree)" = .carol/ai-101
 fail_ai resume --manual
-fail_ai run replacement --manual
+fail_ai run replacement "${classic[@]}" --manual
 test "$(field phase)" = manual
 ai abandon
 test "$(field phase)" = abandoned
 test "$(cat .carol/ai-101/pending.txt)" = unfinished
 test -z "$(git status --porcelain)"
-echo 'Carol AI: serial, retry, push, projection, scope, disclosure, review and legacy tests passed.'
+echo 'Carol AI: dynamic assignments, planning, serial handoff, retry, push, scope and review passed.'

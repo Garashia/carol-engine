@@ -4,6 +4,8 @@ C++17 のコマンドラインからゲームを編集、検証、配信する�
 
 ![Ember Vale のゲーム画面。夕暮れの森を白いキツネが走る](docs/ember-vale.png)
 
+[日本語 Wiki](https://github.com/Garashia/carol-engine/wiki) · [AI の分担と引き継ぎ](docs/pipeline.md) · [ゲームの公開](docs/publish.md)
+
 ## 起動
 
 Linux、macOS、Windows 上の WSL2 向け。C++17 コンパイラと GNU Make が必要です。Linux での開発・テストを基準にしています。通常の編集とプレイに AI アカウント、npm、外部サーバーは不要です。
@@ -23,37 +25,48 @@ make -j4
 
 [操作ガイドとショートカット](docs/editor.md) · [ゲームループ、物理、入力、描画、アセットの API](docs/runtime.md)
 
-## Gemini → ChatGPT → Claude
+## AI の担当をその場で決める
 
-**コードは順に引き継ぎ、指示は担当ごとに絞ります。** Gemini が美術・配置、ChatGPT がゲーム処理を担当し、Claude がその時点のゲームを独立にレビューします。Carol は依頼、各担当への指示、報告をローカルに記録します。先行担当の報告を求められたら、その担当に渡す報告を開発者が 1 件選べます。
+Carol 0.3.0 では **Gemini・ChatGPT・Claude の役割と実行順はすべて未定** で始まります。3 者が 1 工程ずつ、前の担当のコードを引き継ぎます。誰にでも、ゲームを変更する `edit` と、ゲームを変更せずに独立して検証する `review` を指定できます。
 
-```sh
-./carol doctor
-./carol ai role gemini '森に月明かりと光る足場を配置する'
-./carol ai role chatgpt '足場の当たり判定と点滅の周期を実装する'
-./carol ai role claude 'すべての区間を越えられるか検証し、再現手順を報告する'
-./carol ai scope gemini web/scene.json web/assets/
-./carol ai memory set rules 'キーボードとタッチの両方でクリア可能にする'
-./carol ai memory add task gemini '光る足場には輪郭線を付ける'
-./carol ai plan '月夜のステージを作る'
-./carol ai project gemini '月夜のステージを作る'
-./carol ai project claude '月夜のステージを作る'
-```
+Git のユーザー情報を設定し、初期コミットがある作業ツリーで未コミットの変更を整理してから始めます。
 
-`plan` で担当順を、`project` で各担当に渡す指示を送信前に確認できます。上の例で「輪郭線」の指示を受け取るのは Gemini だけです。`scope` で Gemini が変更できる場所をシーンと素材に限定しています。Claude の初回レビューでは過去の判断や失敗のメモを省き、ゲームの変更も受け付けません。レビュー後の修正まで任せる場合は、開始時に `--revise` を追加します。
-
-実行前に Git のユーザー情報を設定し、未コミットの変更を整理します。認証済みの Antigravity CLI（Gemini を選択）、Codex CLI、Claude Code と、書き込み可能な GitHub の `origin` があれば、次のコマンドで 3 工程を実行できます。
+### 1 工程ずつ指名する
 
 ```sh
-./carol ai run '月夜のステージを作る' --live --push
+./carol ai run '月夜の森で足場を見分けやすくする' --manual
+./carol ai assign claude edit '最初の足場に月明かりを当てる'
 ./carol ai status
+./carol ai prompt
 ```
 
-**実行時の範囲**　`--live` は外部 CLI を起動します。コードや依頼内容の送信、利用枠の消費や課金が発生する場合があります。担当別の作業フォルダは OS の権限を制限しません。`--push` はゲームの変更と報告を含む各コミットを GitHub の専用ブランチに送り、コミット ID を照合します。main への自動マージは行いません。
+ここまでは外部 AI を起動しません。手作業なら `status` の `worktree` で編集し、直下に `REPORT.md` を書いて `./carol ai resume --manual` を実行します。認証済みの CLI に任せるなら `./carol ai resume --live` で開始します。次の担当は結果を見てから `./carol ai assign gemini review '暗い背景でも足場の端が見えるか確かめる'` のように指名できます。
 
-外部 CLI を起動せずに試すには `./carol ai run '月夜のステージを作る' --manual` を使います。各工程の作業フォルダに `REPORT.md` を書いてから `./carol ai resume --manual` で進みます。
+### 最初の AI に分担案を頼む
 
-[手動実行、履歴の開示、再開とマージ](docs/pipeline.md) · [共有ルール、担当別のメモと履歴](docs/memory.md)
+次は別のジョブの例です。最初に ChatGPT がゲームを読み、担当と順番を提案します。実作業の先頭は誰でも構いません。
+
+```sh
+./carol ai run '落下後の再開処理を直す' --live --lead chatgpt --pause
+./carol ai proposal
+```
+
+案を読んで採用するなら `./carol ai approve`、自分で決めるなら `./carol ai assign` で担当・モード・作業内容を指定します。`./carol ai resume --live` で作業を開始し、`--pause` で各工程の区切りに担当を見直せます。
+
+**外部送信**　`--live` では外部 CLI にコードや指示が渡り、利用枠の消費や課金が発生する場合があります。`--push` を加えると各工程の変更と報告を `origin` の専用ブランチへ送ります。main へのマージは手動です。
+
+[分担案・途中交代・手動テスト・復旧](docs/pipeline.md) · [共有ルールと担当別メモ](docs/memory.md)
+
+## 操作を再現して次の仕事を決める
+
+Node.js 22 以降で、付属の Ember Vale を決められた手順で自動プレイできます。`--pause` で AI の工程を区切り、結果を見てから次の担当を決められます。
+
+```sh
+./carol playtest checkpoint --json
+./carol playtest win
+```
+
+前者は落下後の復帰と結晶の保持、後者はゴールまでの経路を確認します。描画とプラグインを省いたシミュレーションです。別のシーンを試す方法と終了コードは [プレイテスト](docs/playtest.md) を参照してください。
 
 ## ゲームを配る
 

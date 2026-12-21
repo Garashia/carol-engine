@@ -1,6 +1,6 @@
 # AI に渡す情報と作業履歴
 
-Carol のプロジェクトルートで、全員が守る仕様と担当別のメモを登録できます。たとえば「最後の欠片に触れても、クリア音は一度だけ」という条件を全員に伝え、過去に起きた二重再生の原因は実装担当にだけ渡せます。
+Carol 0.3 では、ジョブごとに担当を決められます。メモは「どの AI に宛てたか」と「今回は何を任せるか」の両方で選びます。たとえば「最後の欠片でクリア音を一度だけ鳴らす」という条件は全員に知らせ、過去の二重再生の原因は独立レビューでは伏せられます。
 
 ## 共有する仕様と、宛先を指定するメモ
 
@@ -9,9 +9,9 @@ Carol のプロジェクトルートで、全員が守る仕様と担当別の�
 ./carol ai memory set rules '最後の欠片でクリア音を一度だけ鳴らす'
 ./carol ai memory set interfaces 'collect(id) は初回取得時だけ true を返す'
 
-./carol ai memory add task gemini '最後の欠片を拾うと月の輪郭を光らせる'
+./carol ai memory add task all '最後の欠片を拾ったときの演出を確認する'
 ./carol ai memory add failure chatgpt '接触中に毎フレーム効果音を再生してしまった'
-./carol ai memory add interface claude '音声の呼び出しは sound.play で数える'
+./carol ai memory add interface chatgpt 'テスト時は sound.play の呼び出しを数える'
 ./carol ai memory add decision all '取得済みの ID はステージ内で保持する'
 ./carol ai memory list
 ```
@@ -23,12 +23,23 @@ Carol のプロジェクトルートで、全員が守る仕様と担当別の�
 ## 送信前に確認する
 
 ```sh
-./carol ai project gemini '最後の欠片の演出を仕上げる'
 ./carol ai project chatgpt '最後の欠片の演出を仕上げる'
-./carol ai project claude '最後の欠片の演出を仕上げる'
+./carol ai project chatgpt '最後の欠片の演出を仕上げる' --review
+./carol ai project gemini '最後の欠片の演出を仕上げる' --review
 ```
 
-共通の 3 項目に加え、各担当には自分宛てと `all` のメモが入ります。Claude の初回レビューでは、先行判断に引きずられにくくするため、`all` 宛てを含めて `decision` と `failure` を省きます。読み取り専用の追加確認でもこの条件は同じです。`--revise` による修正では Claude 宛てと `all` の全種別を使います。
+最初の 2 行を比べると、同じ ChatGPT でも通常の指示には二重再生の失敗例が入り、レビュー時には省かれます。呼び出しを数えるための個別の接続仕様はどちらにも入ります。3 行目の Gemini には ChatGPT 宛てのメモは渡りません。`project` はプレビューだけで、担当の指名や外部送信は行いません。
+
+| 渡す情報 | 分担案を作る AI | 通常の作業・修正 | 独立レビュー |
+| --- | --- | --- | --- |
+| 共通の目標・ルール・共有 API | 〇 | 〇 | 〇 |
+| 全員宛ての作業・接続仕様 | 〇 | 〇 | 〇 |
+| その AI 宛ての作業・接続仕様 | － | 〇 | 〇 |
+| 全員宛てとその AI 宛ての決定・失敗例 | － | 〇 | － |
+
+自分で指名する場合は `./carol ai run '最後の欠片の演出を仕上げる' --manual` で未割り当ての状態から始め、たとえば `./carol ai assign chatgpt review '再生回数を確かめる'` で独立レビューを任せます。先に分担案を作らせる場合は [直列開発の手順](pipeline.md) を参照してください。
+
+メモの宛先は AI 名です。担当を交代しても、前任者宛てのメモが後任に移ることはありません。全員に必要な仕様は共有欄か `all` 宛てに置きましょう。依頼文自体や共有欄に書いた失敗原因はレビュー担当にも見えます。
 
 メモの投影結果は 1 担当あたり最大 24 KiB です。引用符や改行などをエスケープした後のバイト数で判定します。上限を超える変更はエラーになり、直前の内容が残ります。ジョブ開始時に内容が固定され、後の変更は次のジョブで反映されます。
 
@@ -50,4 +61,4 @@ Carol のプロジェクトルートで、全員が守る仕様と担当別の�
 
 ## C++ から使う場合
 
-`src/memory.hpp` の `carol::memory::project()` は Gemini、ChatGPT、Claude の順で通常のメモを返します。`review()` は Claude の独立レビュー用です。`archive(job, filename, text)` で履歴を保存し、`lookup(job, filename)` で取り出します。書き込みの排他制御は呼び出し側で行います。
+`src/memory.hpp` の `carol::memory::project()` は通常のメモを Gemini、ChatGPT、Claude の順で返します。この配列の並びは実行順に依存しません。`review("gemini")` などで指定した AI の独立レビュー用メモを、`planning()` で分担案を作るための共有情報を取得できます。`archive(job, filename, text)` で履歴を保存し、`lookup(job, filename)` で取り出します。書き込みの排他制御は呼び出し側で行います。

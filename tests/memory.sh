@@ -27,12 +27,14 @@ ai memory set rules SHARED_RULE
 ai memory set interfaces SHARED_API
 first=$(ai memory add decision all PRIOR_DECISION)
 ai memory add failure all OLD_FAILURE >/dev/null
-ai memory add task gemini ART_TASK >/dev/null
-ai memory add failure chatgpt GAME_FAILURE >/dev/null
-ai memory add task claude REVIEW_TASK >/dev/null
-ai memory add interface claude REVIEW_API >/dev/null
-ai memory add decision claude CLAUDE_DECISION >/dev/null
+ai memory add task all COMMON_TASK >/dev/null
 ai memory add interface all COMMON_API >/dev/null
+for slug in gemini chatgpt claude; do
+  ai memory add task "$slug" "${slug}_TASK" >/dev/null
+  ai memory add interface "$slug" "${slug}_API" >/dev/null
+  ai memory add failure "$slug" "${slug}_FAILURE" >/dev/null
+  ai memory add decision "$slug" "${slug}_DECISION" >/dev/null
+done
 ai memory list >before
 python3 - "$title" <<'PY'
 import json, sys
@@ -44,31 +46,25 @@ PY
 # Seed an unrelated local archive. It must never appear in a projection.
 mkdir -p .carol/history/42
 printf 'PRIVATE_HISTORY\n' >.carol/history/42/test.md
-for role in gemini chatgpt claude; do
-  ai project "$role" NEW_REQUEST >"$role"
-  for key in NEW_REQUEST 月の石 SHARED_RULE SHARED_API COMMON_API; do
-    contains "$role" "$key"
+for slug in gemini chatgpt claude; do
+  ai project "$slug" NEW_REQUEST >"$slug"
+  ai project "$slug" NEW_REQUEST --review >"$slug.review"
+  for file in "$slug" "$slug.review"; do
+    for key in NEW_REQUEST 月の石 SHARED_RULE SHARED_API COMMON_TASK COMMON_API "${slug}_TASK" "${slug}_API"; do
+      contains "$file" "$key"
+    done
+    excludes "$file" PRIVATE_HISTORY
+    for other in gemini chatgpt claude; do
+      if test "$other" != "$slug"; then excludes "$file" "${other}_"; fi
+    done
   done
-  excludes "$role" PRIVATE_HISTORY
+  for key in OLD_FAILURE PRIOR_DECISION "${slug}_FAILURE" "${slug}_DECISION"; do
+    contains "$slug" "$key"
+    excludes "$slug.review" "$key"
+  done
 done
 test ! -e INJECTED
-contains gemini ART_TASK
-excludes gemini GAME_FAILURE
-contains chatgpt GAME_FAILURE
-excludes chatgpt ART_TASK
-for role in gemini chatgpt; do
-  contains "$role" OLD_FAILURE
-  contains "$role" PRIOR_DECISION
-  excludes "$role" REVIEW_API
-  excludes "$role" REVIEW_TASK
-  excludes "$role" CLAUDE_DECISION
-done
-contains claude REVIEW_TASK
-contains claude REVIEW_API
-for key in ART_TASK GAME_FAILURE OLD_FAILURE PRIOR_DECISION CLAUDE_DECISION; do
-  excludes claude "$key"
-done
-
+expect_failure project all NEW_REQUEST --review
 expect_failure memory add task unknown oops
 expect_failure memory add invalid all oops
 expect_failure memory remove 0

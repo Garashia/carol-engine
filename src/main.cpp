@@ -1,27 +1,34 @@
 #include "carol.hpp"
+#include <cerrno>
+#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <unistd.h>
 
 namespace {
-const char* help = R"(Carol Engine 0.2.0  ·  Canvas 2D + a serial AI workbench
+const char* help = R"(Carol Engine 0.3.0  ·  Canvas 2D + a serial AI workbench
 Run from a project root.
 
   carol serve [port]                         open the local editor server (4173)
   carol check                                validate scene and project files
+  carol playtest [checkpoint|win] [--scene FILE] [--json]
+  carol playtest --list [--json]             list Ember Vale scenarios (Node.js 22+)
   carol new DIRECTORY                        copy a standalone project template
   carol scene list | get ID | move ID X Y    inspect and place entities
   carol scene set ID KEY VALUE               edit a numeric or string property
   carol scene add 'JSON' | remove ID         change the scene
-  carol ai plan "task"                       preview Gemini -> ChatGPT -> Claude
-  carol ai role PROVIDER "instructions"      set a local role
+  carol ai plan "task"                       preview without calling an AI
+  carol ai role PROVIDER "instructions"      save a role template for @saved
   carol ai scope PROVIDER PATH...|--reset    restrict accepted game edits
-  carol ai project PROVIDER "task"           preview one role's input
+  carol ai project PROVIDER "task" [--review]  preview a provider's context
   carol ai memory [list|set|add|remove|clear]
   carol ai history [JOB [FILE]]              inspect local records
-  carol ai run "task" --manual|--live [--push] [--revise]
-  carol ai request | provide JOB FILE | deny
+  carol ai run "task" --manual|--live [--push] [--revise] [--pause]
+               [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
+  carol ai assign PROVIDER MODE ROLE         choose or replace the current assignment
+  carol ai proposal | approve                inspect or accept a lead's proposal
+  carol ai request | provide current|JOB FILE | deny
   carol ai resume --manual|--live [--push]
   carol ai status | prompt | abandon
   carol ext build cpp|rust|wasm|lua SOURCE [fengari-web.js]
@@ -32,9 +39,23 @@ Run from a project root.
   carol publish OWNER/NAME [--public [--update]]
   carol doctor                               locate optional dependencies
 
+AI roles start unassigned. Choose gemini, chatgpt and claude in any order.
+MODE is edit or review. ROLE is quoted text or @saved. Repeat --step to queue work.
 Only --live starts external AI tools. --push sends commits to Git origin.
 Publishing is a dry run unless --public is supplied. See README.md.
 )";
+int playtest(const carol::Args& args) {
+    carol::Args command{"node", "tests/playtest.mjs"};
+    command.insert(command.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    for (auto& arg : command) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+    execvp(argv.front(), argv.data()); // Preserve the runner's output and exit status.
+    const int error = errno;
+    std::cerr << "carol playtest: cannot start node (" << std::strerror(error)
+              << "). Install Node.js 22+ and check PATH.\n";
+    return error == ENOENT ? 127 : 126;
+}
 int port(const carol::Args& args, int fallback) {
     if (args.empty()) return fallback;
     if (args.size() == 1 && args[0].find_first_not_of("0123456789") == std::string::npos) {
@@ -64,11 +85,12 @@ int main(int argc, char** argv) {
         const std::string cmd = argc < 2 ? "--help" : argv[1];
         Args a(argv + (argc < 2 ? 1 : 2), argv + argc);
         if (cmd == "--help" || cmd == "-h" || cmd == "help") std::cout << help;
-        else if (cmd == "--version") std::cout << "Carol 0.2.0\n";
+        else if (cmd == "--version") std::cout << "Carol 0.3.0\n";
         else if (cmd == "doctor" && a.empty()) doctor();
         else if (cmd == "serve") { check_project(); return serve(port(a, 4173), false); }
         else if (cmd == "preview") { auto p = port(a, 4174); build_game(); return serve(p, true); }
         else if (cmd == "check" && a.empty()) { check_project(); std::cout << "Project OK\n"; }
+        else if (cmd == "playtest") return playtest(a);
         else if (cmd == "pack" && a.empty()) pack();
         else if (cmd == "build" && a.empty()) build_game();
         else if (cmd == "new" && a.size() == 1) new_project(a[0]);

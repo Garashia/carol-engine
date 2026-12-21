@@ -3,11 +3,13 @@
 #include <array>
 
 namespace carol::memory {
-// Gemini, ChatGPT (Codex), Claude. The caller snapshots these at job start.
+// Indexed by provider (Gemini, ChatGPT, Claude), independent of execution order.
 using Context = std::array<std::string, 3>;
 Context project();
-// Independent Claude review omits decisions and prior failure notes.
-std::string review();
+// Independent review omits decisions and prior failures for any reviewer.
+std::string review(const std::string& slug);
+// Before assignments, only shared specifications, tasks and interfaces apply.
+std::string planning();
 int configure(const Args& args);
 
 // Job archives are local records. project() never consults them.

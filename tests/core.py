@@ -67,9 +67,10 @@ def server(mode):
         stage_data = request("/api/pipeline")[1]
         assert b"PRIVATE_NOTE" not in stage_data
         stages = json.loads(stage_data)["steps"]
-        assert [s["provider"] for s in stages] == ["Gemini", "ChatGPT", "Claude"]
-        assert [s["mode"] for s in stages] == ["edit", "edit", "review"]
-        assert stages[0]["scope"] == ["web/scene.json", "web/assets/"]
+        assert sorted(s["provider"] for s in stages) == ["ChatGPT", "Claude", "Gemini"]
+        assert all(s["mode"] == "unassigned" and not s["role"] for s in stages)
+        assert next(s for s in stages if s["provider"] == "Gemini")["scope"] == ["web/scene.json", "web/assets/"]
+        assert request("/api/pipeline", "PUT", b"{}")[0] == 405
         _, body, meta = request("/scene.json")
         tag = meta["ETag"]
         assert request("/api/scene", "PUT", body, Origin="https://wrong.test")[0] == 403
