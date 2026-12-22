@@ -20,10 +20,13 @@ check: carol
 test: check
 	node tests/runtime.mjs
 	node tests/behaviors.mjs
+	node tests/world_tools.mjs
+	python3 tests/control.py ./carol
 	node tests/playtest_test.mjs ./carol
 	python3 tests/core.py ./carol
 	python3 tests/model.py ./carol
 	python3 tests/world.py ./carol
+	python3 tests/generator.py ./carol
 	python3 tests/llm_transport.py ./carol
 	python3 tests/scene_model.py ./carol
 	bash tests/memory.sh ./carol

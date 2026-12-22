@@ -102,7 +102,7 @@ void build_game() {
         fs::create_directory(stage);
         if (fs::exists("web/world.json")) {
             copyTree("web/world.html", stage/"index.html");
-            for (auto n : {"world.json","world.js"}) copyTree(Path("web")/n,stage/n);
+            for (auto n : {"world.json","world.js","world"}) copyTree(Path("web")/n,stage/n);
         } else {
             for (auto& name : gameFiles)
                 copyTree(Path("web") / name, stage / (name == "play.html" ? "index.html" : name));
@@ -133,7 +133,7 @@ void new_project(const Path& dest) {
     ensure(!dest.empty() && !fs::exists(dest) && !fs::is_symlink(dest), "choose a new project directory");
     auto relative = fs::weakly_canonical(fs::absolute(dest)).lexically_relative(fs::canonical("."));
     auto first = relative.begin();
-    const Args dirs = {"src", "docs", "examples", "web", "tests"};
+    const Args dirs = {"src", "docs", "examples", "web", "tests", "tools"};
     for (auto& folder : dirs)
         ensure(first == relative.end() || *first != folder, "cannot create a project inside " + folder);
     fs::create_directories(dest);

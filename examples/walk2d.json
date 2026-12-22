@@ -1,0 +1,9 @@
+{
+  "steps":[
+    {"type":"press","code":"ArrowRight","frames":24},
+    {"type":"assert","part":"player","path":"x","op":"gt","value":145},
+    {"type":"press","code":"Space","frames":5},
+    {"type":"assert","part":"player","path":"grounded","value":false}
+  ],
+  "frames":1
+}

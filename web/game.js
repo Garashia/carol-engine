@@ -345,7 +345,7 @@ export function createGame(canvas, scene, options = {}) {
     options.onError?.(err);
   };
   const ready=loadExtensions().then(hooks => { extensions=hooks; }).catch(fail)
-    .then(()=>{ loaded=true; if(!destroyed && status==='playing') loop.start(); });
+    .then(()=>{ loaded=true; if(!options.manual && !destroyed && status==='playing') loop.start(); });
 
   function getState() {
     return {score,total,status,time,deaths,cameraX:Math.round(camera.x),
@@ -381,7 +381,7 @@ export function createGame(canvas, scene, options = {}) {
     sound.unlock();
     input.enabled=true;
     status='playing';
-    if (loaded) loop.start();
+    if (loaded && !options.manual) loop.start();
     options.onState?.(getState());
   }
 
@@ -560,6 +560,17 @@ export function createGame(canvas, scene, options = {}) {
   }
   reset();
   return {ready,play,pause,reset,destroy,getState,render,
+    step(frames,renderEach=false) {
+      if(!options.manual || !loaded || destroyed) throw Error('Manual mode required');
+      if(!Number.isInteger(frames)||frames<0||frames>3600) throw Error('Invalid frame count');
+      for(let i=0;i<frames;i++){
+        // The stock loop runs physics at 120 Hz.
+        if(status==='playing') update(loop.dt);
+        if(status==='playing') update(loop.dt);
+        if(renderEach)render();
+      }
+      if(!renderEach)render();
+    },
     setScene(next) {validateBehaviors(next); scene=next; reset();},
     lookAt(x) { camera.lookAt(x,camera.y,scene); render(); },
     setMuted(value) { sound.muted=!!value; if(!value && status==='playing') sound.unlock(); }

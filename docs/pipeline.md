@@ -16,11 +16,40 @@ For each stage, choose `edit` to allow game changes or `review` for an independe
 
 ## Choose providers and stage count
 
-The default is three stages. Use `--stages 1` for a single provider. For four stages, make at least four providers available and pass `--stages 4` when starting the job. You can use each name only once for the main stages. Planning and revisions after a review do not count toward this limit. The examples below use three stages.
+The default is three stages. Use `--stages 1` for a single provider. For four stages, make at least four providers available and pass `--stages 4` when starting the job. By default you can use each name once for the main stages. Planning and revisions after a review do not count toward this limit. The examples below use three stages.
 
 `--local-only` restricts both planning and execution to `ollama` and `openai-local` profiles. If fewer than three qualify, the default stage count matches the number available. A local server may still forward requests elsewhere, and an explicit Git `--push` still works. Carol fixes the profiles and edit scopes when a job starts. New profiles become available on the next job.
 
 > Jobs already in progress from 0.2 or 0.3 keep their original roles and order. Finish a 0.1 job with 0.1, or use `./carol ai abandon` to stop resuming it before starting a new job.
+
+## Start alone, then hand off
+
+`--agent` schedules a single edit. Leave off the execution flag to preview locally. The example uses a live CLI and a report from an earlier test run. Replace the file path with your own or skip the evidence step.
+
+```sh
+./carol ai run 'Adjust the chase camera' --agent claude --live
+./carol ai evidence .carol/runs/chase/report.json
+./carol ai handoff chatgpt review 'Check clipping near walls'
+./carol ai prompt
+./carol ai resume --live
+./carol ai handoff claude edit 'Refine the camera offset'
+./carol ai resume --live
+```
+
+`handoff` opens a fresh working directory. It never starts a model on its own. On a completed job it appends one stage to the same branch and task. On an open assignment it replaces the current assignment from the last committed snapshot, preserving unfinished edits in their previous directory. The roster, scopes, local-only setting and push policy stay with the job. Use `ai status` to check them. The stage count cannot exceed 99.
+
+To queue repeated names, include `--repeat` on `ai plan` or `ai run`. With explicit steps it defaults to the number supplied. Use `--stages N` for additional empty slots. Reuse also works for lead proposals when enabled.
+
+```sh
+./carol ai plan 'Tune movement' --repeat \
+  --step gemini edit 'Change acceleration' \
+  --step claude review 'Check touch controls' \
+  --step gemini edit 'Compare the revised movement'
+```
+
+The first report keeps its provider name. Later assignments by the same provider use the stage number, e.g. `3-gemini.md`. Each accepted stage also records commit IDs and local Git file statistics in `NAME.changes.txt`, available through `ai history JOB NAME.changes.txt`. Previous reports still require explicit disclosure.
+
+`ai evidence FILE` attaches a snapshot of one JSON object up to 64 KiB, replacing any current attachment. Use it on a manual or failed assignment, an unassigned slot or after completion for the next handoff. A review receiving evidence sees it immediately. Include only data intended for that recipient. The next live invocation gets the JSON, including file names, but Carol does not read any image paths from it. The attachment stays for retries and follow-ups within that assignment. Advancing or replacing the assignment clears it. Use `ai evidence --clear` to detach before resuming. Local history retains the snapshot and any prompt records. The attachment is not committed by Carol, but the recipient could quote it in a public report.
 
 ## 1. Assign one stage at a time
 
@@ -111,7 +140,7 @@ claude edit Preserve the crystal count when respawning at a checkpoint
 chatgpt review Verify that respawning and starting a new run behave differently
 ```
 
-In `PLAN.txt`, write **one provider name, mode, and task per line**, separated by spaces. Use each name once. Include at least one line and at most as many lines as there are stages. You can assign the remaining stages later. To try this manually, use `--manual` in place of `--live`, save the example as `PLAN.txt` at the root of the `planning` stage's `worktree`, and run `./carol ai resume --manual`.
+In `PLAN.txt`, write **one provider name, mode, and task per line**, separated by spaces. Use each name once unless --repeat is enabled. Include at least one line and at most as many lines as there are stages. You can assign the remaining stages later. To try this manually, use `--manual` in place of `--live`, save the example as `PLAN.txt` at the root of the `planning` stage's `worktree`, and run `./carol ai resume --manual`.
 
 When the job stops at `proposed`, read the plan with `./carol ai proposal` and choose one of the following.
 

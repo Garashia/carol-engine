@@ -4,6 +4,8 @@
 
 [マニュアル](README.md) · [起動と初めての編集](getting-started.md) · [シーン](#シーン) · [配布](#配布) · [AI](#ai) · [拡張](#拡張)
 
+[AI操作・MCP・性能テスト](control.md) · [Blender生成](generator.md)
+
 [3Dワールド](world.md) · `new DIRECTORY --3d` · `world init | schema | get [ID] | check | patch JSON|- [--dry-run]`
 
 プロジェクト直下で `./carol` に続けて表のコマンドを入力します。`ID` や `FILE` などの大文字は実際の値に置き換えます。角括弧 `[ ]` は省略できる引数を表します。JSON の配列を囲む角括弧はそのまま残します。

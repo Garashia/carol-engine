@@ -1,3 +1,4 @@
+#include "generator.hpp"
 #include "world.hpp"
 #include "carol.hpp"
 #include "model.hpp"
@@ -16,7 +17,14 @@ Run from a project root.
   carol check                                validate scene and project files
   carol playtest [checkpoint|win] [--scene FILE] [--json]
   carol playtest --list [--json]             list Ember Vale scenarios (Node.js 22+)
-  carol new DIRECTORY [--3d]                        copy a standalone project template
+  carol capabilities [--json] | schema [TYPE] | references ID | source NAME
+  carol play [--headless] [--profile mobile|desktop]   local browser session
+  carol input press KEY [--duration 1s] | look DX DY | click ID | step FRAMES
+  carol inspect [PART] | capture screenshot | profile frame | stop
+  carol simulate|benchmark [PLAN.json] [--frames N] [--name ID] [--baseline ID] [--profile mobile|desktop]
+  carol validate --all | test [PLAN.json] | mcp
+  carol generator add NAME SCRIPT.py | list | run NAME [--replace]
+  carol new DIRECTORY [--3d]                 copy a standalone project template
   carol world init | schema | get [ID] | check | patch JSON|- [--dry-run]
   carol scene list | get ID | move ID X Y    inspect and place entities
   carol scene set ID KEY VALUE               edit a property or enabled flag
@@ -33,6 +41,9 @@ Run from a project root.
   carol ai history [JOB [FILE]]              inspect local records
   carol ai run "task" --manual|--live [--push] [--revise] [--pause] [--local-only] [--stages N]
                [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
+               [--agent PROVIDER | --repeat]
+  carol ai handoff PROVIDER edit|review ROLE
+  carol ai evidence FILE|--clear
   carol ai assign PROVIDER MODE ROLE         choose or replace the current assignment
   carol ai proposal | approve                inspect or accept a lead's proposal
   carol ai request | provide current|JOB FILE | deny
@@ -52,15 +63,14 @@ MODE is edit or review. ROLE is quoted text or @saved. Repeat --step to queue wo
 Only --live and ai provider test call models. --push sends commits to Git origin.
 Publishing is a dry run unless --public is supplied. See README.md.
 )";
-int playtest(const carol::Args& args) {
-    carol::Args command{"node", "tests/playtest.mjs"};
+int node(carol::Args command, const carol::Args& args) {
     command.insert(command.end(), args.begin(), args.end());
     std::vector<char*> argv;
     for (auto& arg : command) argv.push_back(arg.data());
     argv.push_back(nullptr);
     execvp(argv.front(), argv.data()); // Preserve the runner's output and exit status.
     const int error = errno;
-    std::cerr << "carol playtest: cannot start node (" << std::strerror(error)
+    std::cerr << "carol: cannot start node (" << std::strerror(error)
               << "). Install Node.js 22+ and check PATH.\n";
     return error == ENOENT ? 127 : 126;
 }
@@ -98,7 +108,13 @@ int main(int argc, char** argv) {
         else if (cmd == "serve") { check_project(); return serve(port(a, 4173), false); }
         else if (cmd == "preview") { auto p = port(a, 4174); build_game(); return serve(p, true); }
         else if (cmd == "check" && a.empty()) { check_project(); std::cout << "Project OK\n"; }
-        else if (cmd == "playtest") return playtest(a);
+        else if (cmd == "playtest") return node({"node","tests/playtest.mjs"},a);
+        else if (cmd == "generator") return generator(a);
+        else if (cmd=="play" || cmd=="inspect" || cmd=="input" || cmd=="capture" ||
+                 cmd=="profile" || cmd=="stop" || cmd=="simulate" || cmd=="benchmark" ||
+                 cmd=="test" || cmd=="mcp" || cmd=="capabilities" || cmd=="schema" ||
+                 cmd=="source" || cmd=="references" || cmd=="validate")
+            return node({"node","tools/control.cjs",argv[0],cmd},a);
         else if (cmd == "pack" && a.empty()) pack();
         else if (cmd == "build" && a.empty()) build_game();
         else if (cmd == "world") return world(a);

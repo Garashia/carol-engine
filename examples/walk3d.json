@@ -1,0 +1,13 @@
+{
+  "profile":"mobile",
+  "steps":[
+    {"type":"assert","part":"camera","path":"active","value":"main"},
+    {"type":"capture"},
+    {"type":"click","id":"cam1"},
+    {"type":"press","code":"KeyW","frames":30},
+    {"type":"assert","part":"camera","path":"active","value":"eyes"},
+    {"type":"assert","part":"player","path":"position.2","op":"lt","value":2.1},
+    {"type":"look","dx":-60,"dy":-8}
+  ],
+  "frames":12
+}

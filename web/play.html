@@ -33,7 +33,7 @@
     const scene=await res.json();
     document.title=scene.name+' · Carol';
     let muted=false, last;
-    const game=createGame(canvas,scene,{onError:error,onState:({status})=>{
+    const game=createGame(canvas,scene,{manual:window.__CAROL_DEV__?.manual,onError:error,onState:({status})=>{
       if(last===status) return;
       last=status;
       run.textContent=status==='playing'?'一時停止':status==='won'?'もう一度':'プレイ';
@@ -50,6 +50,7 @@
     };
     document.querySelector('#reset').onclick=()=>{game.reset(); game.play(); canvas.focus();};
     document.addEventListener('visibilitychange',()=>{if(document.hidden) game.pause();});
+    if(window.__CAROL_DEV__)window.__carolGame=game;
     game.play();
     canvas.focus();
   } catch(err) {error(err);}

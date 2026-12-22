@@ -544,6 +544,106 @@ for invalid in 'gemini deploy release' 'other edit unknown' 'gemini edit @saved'
   ai abandon
 done
 
+# Solo start, operator-selected evidence, and a handoff that appends to the
+# same job without ever invoking a live model.
+fail_ai handoff gemini edit lost
+fail_ai run clash --agent claude --manual --stages 2
+fail_ai run clash --agent claude --manual --step gemini edit clash
+ai run solo --manual --agent claude >"$root/manual"
+test "$(field stages)" = 1
+echo 'solo' >"$(field worktree)/REPORT.md"
+echo 'change' >"$(field worktree)/web/solo.txt"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = done
+job=$(field id)
+branch=$(field branch)
+[[ "$(ai history "$job" claude.changes.txt)" == *web/solo.txt* ]]
+echo '[]' >"$root/evidence"
+fail_ai evidence "$root/evidence"
+echo '{"capture":"example.png","note":"private-evidence"}' >"$root/evidence"
+ai evidence "$root/evidence"
+echo 'mutated' >"$root/evidence"
+ai handoff gemini review 'inspect change' >"$root/manual"
+test "$(field phase)" = manual
+test "$(field stages)" = 2
+[[ "$(ai prompt)" == *private-evidence* ]]
+[[ "$(ai status)" != *private-evidence* ]]
+test -f "$(field worktree)/web/solo.txt"
+echo 'observed' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field evidenceAttached)" = False
+ai handoff claude edit 'refine' >"$root/manual"
+[[ "$(ai prompt)" != *private-evidence* ]]
+test "$(field stage)" = 3-claude
+test ! -f "$(field worktree)/REPORT.md"
+echo 'refined' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = done
+test "$(git rev-list --count "main..$branch")" = 3
+test "$(git show "$branch:handoff/$job/claude.md")" = solo
+test "$(git show "$branch:handoff/$job/3-claude.md")" = refined
+test -z "$(git grep private-evidence "$branch" || :)"
+
+# Repeats are opt-in for predefined jobs and optional for the lead.
+ai run repeat --manual --repeat --step gemini edit one --step claude review two \
+    --step gemini edit three --step gemini review four >"$root/manual"
+test "$(field stages)" = 4
+for expected in gemini claude 3-gemini 4-gemini; do
+  test "$(field stage)" = "$expected"
+  echo "$expected" >"$(field worktree)/REPORT.md"
+  ai resume --manual >"$root/manual"
+done
+test "$(field phase)" = done
+ai run lead --manual --repeat --lead claude --stages 2 >"$root/manual"
+fail_ai evidence "$root/evidence"
+job=$(field id)
+printf 'gemini edit design\ngemini review revise\n' >"$(field worktree)/PLAN.txt"
+ai resume --manual >"$root/manual"
+ai approve >"$root/manual"
+echo '{"test":"evidence-secret"}' >"$root/evidence"
+ai evidence "$root/evidence"
+[[ "$(ai prompt)" == *evidence-secret* ]]
+[[ "$(ai history "$job" gemini.prompt.txt)" == *evidence-secret* ]]
+ai evidence --clear
+[[ "$(ai history "$job" gemini.prompt.txt)" != *evidence-secret* ]]
+[[ "$(ai prompt)" != *evidence-secret* ]]
+ai evidence "$root/evidence"
+ai handoff chatgpt review alternate >"$root/manual"
+[[ "$(ai prompt)" != *evidence-secret* ]]
+ai abandon
+
+# HTTP repeats respect frozen scopes, independent review and the committed
+# branch's active scene even if the operator changes their own checkout.
+ai provider add tester ollama demo:1b --base http://127.0.0.1:4321
+ai scope tester web/assets/
+ai run limited --local-only --manual --repeat --step tester edit one --step tester review two >"$root/manual"
+job=$(field id)
+echo '{}' > web/world.json
+ai evidence "$root/evidence"
+[[ "$(ai prompt)" == *evidence-secret* && "$(ai prompt)" == *"Read only"* ]]
+[[ "$(ai history "$job" tester.prompt.txt)" == *evidence-secret* ]]
+rm web/world.json
+view=$(field worktree)
+echo ' ' >>"$view/web/scene.json"
+echo 'ready' >"$view/REPORT.md"
+fail_ai resume --manual
+cp web/scene.json "$view/web/scene.json"
+ai resume --manual >"$root/manual"
+test "$(field stage)" = 2-tester
+[[ "$(ai prompt)" != *evidence-secret* ]]
+fail_ai handoff claude edit switch
+view=$(field worktree)
+echo 'review' >"$view/REPORT.md"
+echo ' ' >>"$view/web/scene.json"
+fail_ai resume --manual
+cp web/scene.json "$view/web/scene.json"
+ai resume --manual >"$root/manual"
+ai evidence "$root/evidence"
+ai handoff tester edit append >"$root/manual"
+[[ "$(ai prompt)" == *evidence-secret* && "$(ai prompt)" == *"Read only"* ]]
+ai abandon
+ai provider remove tester
+
 # A legacy job remains discoverable and can be abandoned without losing edits.
 mkdir .carol/ai-101
 echo 'unfinished' >.carol/ai-101/pending.txt
