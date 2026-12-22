@@ -12,6 +12,14 @@
 
 ![A white fox runs through the forest at dusk in Ember Vale](docs/ember-vale.png)
 
+## Ask your assistant to build a game
+
+Open this repository in a coding assistant that can run commands or use MCP. Try this request after building Carol.
+
+> Use Carol to widen the main camera to 75 degrees in the 3D sample. Keep the other cameras unchanged. Show me the diff and test walking in first person on the mobile viewport.
+
+The assistant can inspect the project with `./carol brief`, edit it directly or hand one task to a local model. New providers can join a job in progress. See the [agent workflow](docs/agent.md), [local server discovery](docs/model-discovery.md) and [GGUF launcher](docs/local-model.md).
+
 ## Play the sample game
 
 On Linux, macOS, or Windows with WSL2, install Git, a C++17 compiler, and GNU Make. You can edit and play without npm or an AI account.

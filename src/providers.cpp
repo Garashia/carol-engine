@@ -130,7 +130,7 @@ int command(const Args& a) {
     const auto data = r.encode();
     (void)decode(data);
     write_atomic(file, data);
-    std::cout << "Updated .carol/providers.json for new jobs.\n";
+    std::cout << "Updated .carol/providers.json. New names can be assigned now.\n";
     return 0;
 }
 } // namespace carol::providers

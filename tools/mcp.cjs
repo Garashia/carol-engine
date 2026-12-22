@@ -2,10 +2,10 @@
 'use strict';
 const fs=require('node:fs');
 const {createInterface}=require('node:readline');
-const {tools,actions}=require('./actions.cjs');
+const {actions}=require('./actions.cjs');
 
-module.exports=async function mcp(cli){
-  const {call,session}=actions(cli);
+module.exports=async function mcp(cli,localModels=false){
+  const {call,session,available:tools}=actions(cli,localModels);
   const send=response=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',...response})+'\n');
   const versions=['2025-11-25','2025-06-18','2025-03-26','2024-11-05'];
   let ready=false;
@@ -22,6 +22,8 @@ module.exports=async function mcp(cli){
       if(method==='initialize'){
         ready=true;
         reply({protocolVersion:versions.includes(params?.protocolVersion)?params.protocolVersion:versions[0],
+          instructions:'Start with carol_brief. Use scene and schema for IDs and fields, preview patches, validate and playtest.'+
+            (localModels?' Delegate only to a trusted local model when requested.':''),
           capabilities:{tools:{}},serverInfo:{name:'carol-engine',version:'0.4.0'}});
       }else if(method==='ping')reply({});
       else if(!ready)error(-32002,'Initialize first');

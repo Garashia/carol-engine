@@ -29,6 +29,9 @@ test: check
 	python3 tests/generator.py ./carol
 	python3 tests/llm_transport.py ./carol
 	python3 tests/scene_model.py ./carol
+	node tests/discover.cjs ./carol
+	python3 tests/local_model.py ./carol
+	python3 tests/delegate.py ./carol
 	bash tests/memory.sh ./carol
 	bash tests/pipeline.sh ./carol
 	bash tests/extensions.sh ./carol

@@ -78,6 +78,6 @@ target は current（現在）、worktree（AIの作業中の内容）、checkou
 {"mcpServers":{"carol":{"command":"/absolute/project/carol","args":["mcp"],"cwd":"/absolute/project"}}}
 ```
 
-標準入出力で1行ずつJSON-RPCを処理します。tools/list で操作一覧を取得し、carol_check と carol_scene で状況を確認します。carol_patch はプレビューが既定で apply=true のときだけ保存します。変更後は carol_play を再実行します。carol_input、carol_inspect、carol_capture は carol_stop または切断までクライアント専用のセッションを共有します。carol_capture はPNG自体もクライアントに返します。carol_run は独立した検証です。シェル実行、Gitへのpush、AI呼び出し、Blenderスクリプト実行はMCPに公開していません。
+標準入出力で1行ずつJSON-RPCを処理します。tools/list で操作一覧を取得し、carol_brief、carol_check、carol_scene で状況を確認します。carol_scene の target に checkout を指定すると、作業ブランチで確定したシーンを読めます。carol_patch はプレビューが既定で apply=true のときだけ保存します。変更後は carol_play を再実行します。carol_input、carol_inspect、carol_capture は carol_stop または切断までクライアント専用のセッションを共有します。carol_capture はPNG自体もクライアントに返します。carol_run は独立した検証です。既定では別のモデルを呼びません。信頼できるクライアントで `./carol mcp --local-models` を使うと、ローカルの HTTP モデルを検出・登録して一工程を委任できます。[AI に依頼する手順](agent.md) に引数の例があります。シェル実行、Git への push、GGUF の起動、Blender スクリプトの実行は MCP に公開していません。
 
 ブラウザ統合テストは `CAROL_BROWSER_TEST=1 python3 tests/control.py ./carol` で実行できます。

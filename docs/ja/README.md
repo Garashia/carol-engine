@@ -25,6 +25,8 @@
 
 ## AI と開発する
 
+[AI にゲーム制作を頼む](agent.md) · [ローカルモデルを探す](model-discovery.md) · [GGUF を使う](local-model.md)
+
 **1モデルだけで試す**なら、[Ollama での最初の1工程](providers.md#まず-ollama-で1工程だけ試す) から始めます。担当を増やすときも、役割と順番はジョブごとに決められます。
 
 - **接続する**　[ローカル推論サーバー](providers.md#使っているローカルサーバーを選ぶ) · [GPT・Gemini・Claude などの API](providers.md#クラウド-api-をコーディング-cli-と別に登録する) · [コーディング CLI](pipeline.md#3-事前に手順を組む)

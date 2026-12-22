@@ -9,5 +9,6 @@ struct Config {
 
 // Offline validation. No model lookup, key access or HTTP request.
 void validate(const Config& config);
-std::string generate(const Config& config, const std::string& prompt);
+std::string generate(const Config& config, const std::string& prompt,
+                     const std::string& schema = {});
 } // namespace carol::llm

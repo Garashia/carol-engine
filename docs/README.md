@@ -25,7 +25,9 @@ Make a copy of *Ember Vale*, jump across the first gap, and compare where you la
 
 ## Work with AI
 
-For a first run, [try one stage with Ollama](providers.md#run-one-stage-with-ollama). You can choose the models, roles, and order for each job.
+[Give an assistant a game task](agent.md) · [Discover local models](model-discovery.md) · [Use a GGUF file](local-model.md)
+
+To run the stages yourself, [try one stage with Ollama](providers.md#run-one-stage-with-ollama). You can choose the models, roles, and order for each job.
 
 - **Connect** a [local server](providers.md#choose-a-local-server), a [cloud API such as GPT, Gemini, or Claude](providers.md#connect-to-cloud-apis), or a [coding CLI](pipeline.md#3-schedule-stages-in-advance).
 - **Assign the work** [one stage at a time](pipeline.md#1-assign-one-stage-at-a-time) or [ask a model for a plan](pipeline.md#2-ask-a-model-to-propose-a-plan). [Choose which notes and reports to share](memory.md).

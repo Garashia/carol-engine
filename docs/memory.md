@@ -45,7 +45,7 @@ To choose the next assignment yourself, start an unassigned job with `./carol ai
 
 Notes follow the recipient's name. If you reassign a stage, the replacement does not inherit the previous recipient's notes. Put requirements everyone needs in a shared field or address them to `all`. Reviewers can still see any explanation of a past failure that you include in the task itself or in a shared field.
 
-Carol allows up to 24 KiB of selected notes per recipient after escaping characters such as quotes and line breaks. If an update exceeds the limit, Carol rejects it and keeps the previous contents. Each job takes a snapshot at the start. Later changes apply to the next job.
+Carol allows up to 24 KiB of selected notes per recipient after escaping characters such as quotes and line breaks. If an update exceeds the limit, Carol rejects it and keeps the previous contents. Carol snapshots notes for the initial providers at job start and for a new profile when it joins. Changes to a provider’s notes after that snapshot apply to the next job.
 
 ## Read job history
 

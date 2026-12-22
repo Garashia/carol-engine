@@ -83,6 +83,20 @@
 
 ## AI
 
+### AI が使う操作
+
+プロジェクト直下から実行します。操作用ツールには Node.js 22 以上を使います。[依頼例](agent.md) · [モデル検出](model-discovery.md) · [GGUF の起動](local-model.md)
+
+| コマンド | 動作 |
+| --- | --- |
+| `brief` | 種類、最大128件の ID、ジョブの状態、操作の手順を取得 |
+| `mcp [--local-models]` | 標準入出力でツールを公開。オプションでローカルモデルの検出、登録、推論を許可 |
+| `model discover [--base URL]` | プロンプトを送らずローカルの一覧を取得 |
+| `model connect NAME MODEL --base URL [--driver DRIVER]` | サーバーの一覧にあるモデルを登録 |
+| `model inspect FILE.gguf` / `model start FILE.gguf [--context N] [--port PORT]` | 先頭データを確認、またはインストール済みの llama-server を起動 |
+| `model status` / `model stop` | 管理中のサーバーの状態を確認、または停止 |
+| `delegate 'TASK' [--continue] [--review [--focus ID]] [--expect PATCH] [--plain]` | ローカルで一工程を実行。検出候補が1件なら自動選択。明示する場合は `--provider NAME`、`--base URL --model ID`、`--gguf FILE [--context N]` から選択 |
+
 [接続設定](providers.md) · [分担と引き継ぎ](pipeline.md) · [メモと履歴](memory.md)
 
 ### 接続先と指示
@@ -116,6 +130,7 @@
 | --- | --- |
 | `ai run 'TASK' --manual` | 手動でジョブを開始する。実行モードを省いた `ai run 'TASK'` はプレビュー |
 | `ai run 'TASK' --live` | 指名した CLI や API に依頼する。未割り当ての場合は指名を待つ |
+| `ai enroll NAME` | 計画作成中の AI に新しい登録名を候補として追加 |
 | `ai assign NAME MODE 'ROLE'` | 現在の工程を指名、または交代する |
 | `ai proposal` / `ai approve` | 最初のモデルの分担案を読む、または採用する |
 | `ai status` / `ai prompt` | ジョブ状態や作業フォルダ、または現在の指示を表示する |

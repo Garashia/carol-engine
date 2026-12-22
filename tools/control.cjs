@@ -6,7 +6,7 @@ const {tools,actions}=require('./actions.cjs');
 const {folder,check,object}=require('./session.cjs');
 const [binary,command,...argv]=process.argv.slice(2);
 const cli=binary.includes('/')?path.resolve(binary):binary;
-const {call,session}=actions(cli);
+const {call,session,invoke,available}=actions(cli,true);
 const emit=value=>console.log(JSON.stringify(value));
 const endpoint=()=>folder()+'/player.json';
 const host='127.0.0.1';
@@ -124,8 +124,16 @@ async function main(){
   const args=argv.filter(x=>x!=='--json');
   const [first]=args;
   switch(command){
-    case 'mcp':await require('./mcp.cjs')(cli);return;
-    case 'capabilities':return {engine:fs.existsSync('web/world.json')?'3d':'2d',tools};
+    case 'mcp':
+      check(!args.length||(args.length===1&&first==='--local-models'),'Use mcp [--local-models]');
+      await require('./mcp.cjs')(cli,first==='--local-models');return;
+    case 'brief':check(!args.length,'Use brief');return call('brief');
+    case 'model':return require('./delegate.cjs').runModel(cli,args);
+    case 'delegate':{
+      const {parseDelegate,delegate}=require('./delegate.cjs');
+      return delegate(cli,parseDelegate(args),invoke);
+    }
+    case 'capabilities':return {engine:fs.existsSync('web/world.json')?'3d':'2d',tools:first==='--local-models'?available:tools};
     case 'validate':check(first==='--all','Use validate --all');return call('check',{all:true});
     case 'schema':return call('schema',first?{type:first}:{});
     case 'references':return call('references',{id:first});

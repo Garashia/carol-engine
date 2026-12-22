@@ -2,6 +2,7 @@
 #include "world.hpp"
 #include "carol.hpp"
 #include "model.hpp"
+#include "local_model.hpp"
 #include <cerrno>
 #include <cstring>
 #include <iostream>
@@ -22,7 +23,12 @@ Run from a project root.
   carol input press KEY [--duration 1s] | look DX DY | click ID | step FRAMES
   carol inspect [PART] | capture screenshot | profile frame | stop
   carol simulate|benchmark [PLAN.json] [--frames N] [--name ID] [--baseline ID] [--profile mobile|desktop]
-  carol validate --all | test [PLAN.json] | mcp
+  carol validate --all | test [PLAN.json] | mcp [--local-models]
+  carol brief                                read the current project and serial job
+  carol delegate "task" [--gguf FILE [--context N] | --provider NAME | --base URL --model ID]
+                 [--continue] [--review [--focus ID]] [--expect PATCH] [--plain]
+  carol model discover [--base URL] | connect NAME MODEL --base URL [--driver DRIVER]
+  carol model inspect FILE.gguf | start FILE.gguf [--context N] [--port PORT] | status | stop
   carol generator add NAME SCRIPT.py | list | run NAME [--replace]
   carol new DIRECTORY [--3d]                 copy a standalone project template
   carol world init | schema | get [ID] | check | patch JSON|- [--dry-run]
@@ -44,6 +50,7 @@ Run from a project root.
                [--agent PROVIDER | --repeat]
   carol ai handoff PROVIDER edit|review ROLE
   carol ai evidence FILE|--clear
+  carol ai enroll PROFILE                    add an option to a pending lead
   carol ai assign PROVIDER MODE ROLE         choose or replace the current assignment
   carol ai proposal | approve                inspect or accept a lead's proposal
   carol ai request | provide current|JOB FILE | deny
@@ -110,7 +117,8 @@ int main(int argc, char** argv) {
         else if (cmd == "check" && a.empty()) { check_project(); std::cout << "Project OK\n"; }
         else if (cmd == "playtest") return node({"node","tests/playtest.mjs"},a);
         else if (cmd == "generator") return generator(a);
-        else if (cmd=="play" || cmd=="inspect" || cmd=="input" || cmd=="capture" ||
+        else if (cmd=="model" && (a.empty() || (a[0]!="discover" && a[0]!="connect"))) return local_model(a);
+        else if (cmd=="model" || cmd=="delegate" || cmd=="brief" || cmd=="play" || cmd=="inspect" || cmd=="input" || cmd=="capture" ||
                  cmd=="profile" || cmd=="stop" || cmd=="simulate" || cmd=="benchmark" ||
                  cmd=="test" || cmd=="mcp" || cmd=="capabilities" || cmd=="schema" ||
                  cmd=="source" || cmd=="references" || cmd=="validate")

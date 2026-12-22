@@ -1,8 +1,8 @@
-// Shared allow-list for the CLI and MCP. No shell, model calls, generator execution or network listener.
+// Shared allow-list for the CLI and MCP. Local inference tools require explicit MCP opt-in.
 'use strict';
 const fs=require('node:fs');
 const {execFileSync}=require('node:child_process');
-const {Session,run,check,object}=require('./session.cjs');
+const {Session,run,check,object,selectRoot}=require('./session.cjs');
 
 const modules=['movement','systems','passes','compositor','tools','objects','camera','hud'];
 const profile={type:'string',enum:['mobile','desktop']};
@@ -23,10 +23,20 @@ const step={oneOf:[action,{type:'object',properties:{type:{const:'capture'}},req
 function tool(description,properties={},required=[]){
   return {description,inputSchema:{type:'object',properties,required,additionalProperties:false}};
 }
+const string={type:'string'},flag={type:'boolean'};
+const localTools={
+  model_discover:tool('List local Ollama and OpenAI-compatible models. Send no scene data.',{base:string}),
+  model_connect:tool('Register an advertised local model under a new profile name.',
+    {name:string,model:string,base:string,driver:{type:'string',enum:['openai-local','ollama']}},['name','model','base']),
+  delegate:tool('Send one scene task to a trusted loopback model. Use continue for a completed job or failed/open final stage. Creates a local branch checkpoint. expect checks the exact patch. For a 3D review, use focus to return a specific component as evidence.',
+    {task:string,base:string,model:string,provider:string,review:flag,focus:string,continue:flag,plain:flag,
+      expect:{oneOf:[{type:'object'},{type:'array',items:{type:'object'}}]}},['task'])
+};
 const tools={
+  brief:tool('Start here. Inspect the current project, component IDs and serial job without contacting models.'),
   check:tool('Validate project files and optionally check stock runtime module syntax.',{all:{type:'boolean'}}),
   schema:tool('Get the 3D component field dictionary or one component type.',{type:{type:'string'}}),
-  scene:tool('Read the active 2D or 3D scene, optionally by ID.',{id:{type:'string'}}),
+  scene:tool('Read a 2D or 3D scene by ID. Choose checkout for the accepted AI branch.',{target,id:{type:'string'}}),
   references:tool('List components referring to this 3D ID.',{id:{type:'string'}},['id']),
   source:tool('Read a replaceable runtime module.',{module:{type:'string',enum:modules}},['module']),
   patch:tool('Preview typed scene changes. Set apply:true explicitly to save. Reload a running player afterwards.',
@@ -41,7 +51,8 @@ const tools={
       frames:{type:'integer',minimum:1,maximum:3600},name:{type:'string'},baseline:{type:'string'}}),
   status:tool('Inspect the current serial AI job without calling a provider.')
 };
-function actions(cli){
+function actions(cli,localModels=false){
+  const available=localModels?{...tools,...localTools}:tools;
   const session=new Session(cli);
   function invoke(args,input,cwd='.'){
     try{return execFileSync(cli,args,{cwd,input,encoding:'utf8',maxBuffer:4*1024*1024,stdio:['pipe','pipe','pipe']}).trim()}
@@ -49,8 +60,8 @@ function actions(cli){
   }
   const json=args=>JSON.parse(invoke(args));
   async function call(key,a={}){
-    check(Object.hasOwn(tools,key) && object(a),'Unknown tool or invalid arguments');
-    const schema=tools[key].inputSchema;
+    check(Object.hasOwn(available,key) && object(a),'Unknown tool or invalid arguments');
+    const schema=available[key].inputSchema;
     for(const field of schema.required)check(Object.hasOwn(a,field),'Missing '+field);
     for(const [field,v] of Object.entries(a)){
       check(Object.hasOwn(schema.properties,field),'Unknown parameter '+field);
@@ -61,6 +72,21 @@ function actions(cli){
     const world=fs.existsSync('web/world.json');
     const kind=world?'world':'scene';
     switch(key){
+      case 'brief':{
+        const scene=await call('scene');
+        const ids=world?Object.keys(scene):scene.entities.map(e=>e.id);
+        const job=await call('status');
+        return {engine:world?'3d':'2d',count:ids.length,ids:ids.slice(0,128),job,
+          localModels,sceneSource:'current',workflow:[
+            'Inspect scene by ID and schema before proposing changes. Read scene with target checkout after delegation. Patch writes to the current directory only.',
+            'Preview patch, apply explicitly, check, then run a focused playtest.',
+            'Use run with target checkout for the accepted AI branch. Review the diff before merging.',
+            ...(localModels?['If requested, discover a trusted local model and delegate a single scene task.']:[])
+          ]};
+      }
+      case 'model_discover':return require('./models.cjs').discover(a,cli);
+      case 'model_connect':return require('./models.cjs').connect(cli,a);
+      case 'delegate':return require('./delegate.cjs').delegate(cli,a,invoke);
       case 'check':{
         const message=invoke(['check']);
         const files=world?['world.js',...modules.map(m=>'world/'+m+'.js')]:
@@ -80,10 +106,15 @@ function actions(cli){
         check(Object.hasOwn(dict,a.type),'Unknown component type');return dict[a.type];
       }
       case 'scene':{
-        if(a.id!==undefined)return json([kind,'get',a.id]);
-        if(world)return json(['world','get']);
-        invoke(['check']);
-        return JSON.parse(fs.readFileSync('web/scene.json'));
+        const {base}=selectRoot(cli,a.target??'current');
+        const path=require('node:path');
+        const is3d=fs.existsSync(path.join(base,'web/world.json'));
+        const file=path.resolve(base,is3d?'web/world.json':'web/scene.json');
+        check(fs.realpathSync(file)===file,'Unsafe scene path');
+        if(a.id!==undefined)return JSON.parse(invoke([is3d?'world':'scene','get',a.id],undefined,base));
+        if(is3d)return JSON.parse(invoke(['world','get'],undefined,base));
+        invoke(['check'],undefined,base);
+        return JSON.parse(fs.readFileSync(file));
       }
       case 'references':{
         const data=json(['world','get']);
@@ -115,6 +146,6 @@ function actions(cli){
       case 'status':return json(['ai','status']);
     }
   }
-  return {session,call};
+  return {session,call,available,invoke};
 }
 module.exports={tools,actions};

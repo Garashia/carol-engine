@@ -139,6 +139,7 @@ void new_project(const Path& dest) {
     fs::create_directories(dest);
     for (auto& folder : dirs) copyTree(folder, dest / folder);
     for (auto name : {"Makefile", "README.md", ".gitignore"}) copyTree(name, dest/name);
+    if (fs::exists("AGENTS.md")) copyTree("AGENTS.md", dest/"AGENTS.md");
     if (fs::exists("LICENSE")) copyTree("LICENSE", dest/"LICENSE");
     std::cout << "Created " << dest << ". Enter that directory and run make serve.\n";
 }

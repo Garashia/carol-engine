@@ -79,19 +79,26 @@ Endpoint endpoint(const Config& c) {
     return {base + (ollama ? "/api/chat" : "/chat/completions"), c.keyEnv};
 }
 
-string payload(const Config& c, const string& prompt) {
+string payload(const Config& c, const string& prompt, const string& schema) {
     const string input = quote_json(prompt);
     if (c.driver == "gemini")
         return R"({"contents":[{"role":"user","parts":[{"text":)" + input + "}]}]}";
     const string model = R"({"model":)" + quote_json(c.model);
     if (c.driver == "openai") return model + R"(,"store":false,"input":)" + input + "}";
-    return model + (c.driver == "anthropic" ? R"(,"max_tokens":8192)" : "") +
+    string options;
+    if (!schema.empty()) {
+        require(c.driver == "ollama" || c.driver == "openai-local", "structured delegation is local only");
+        if (c.driver == "ollama")
+            options = R"(,"options":{"temperature":0},"format":)" + schema;
+        else options = R"(,"temperature":0,"response_format":{"type":"json_schema","json_schema":{"name":"carol","strict":true,"schema":)" + schema + "}}";
+    }
+    return model + options + (c.driver == "anthropic" ? R"(,"max_tokens":8192)" : "") +
         R"(,"stream":false,"messages":[{"role":"user","content":)" + input + "}]}";
 }
 
 // curl reads configuration exclusively from stdin. Do not put the prompt or the
 // API key in argv, a file, verbose diagnostics or the serialized job.
-string request(const Config& c, const Endpoint& ep, const string& prompt) {
+string request(const Config& c, const Endpoint& ep, const string& prompt, const string& schema) {
     require(!prompt.empty() && prompt.size() <= maxReply, "empty or oversized LLM prompt");
     string config;
     if (!ep.keyEnv.empty()) {
@@ -105,7 +112,7 @@ string request(const Config& c, const Endpoint& ep, const string& prompt) {
         config += "header = " + quote_json(prefix + key) + "\n";
     }
     if (c.driver == "anthropic") config += "header = \"anthropic-version: 2026-10-21\"\n";
-    config += "data-binary = " + quote_json(payload(c, prompt)) + "\n";
+    config += "data-binary = " + quote_json(payload(c, prompt, schema)) + "\n";
     // curl 8.2+ limits one input line to 10 MiB, including escaping.
     require(config.size() < 10 * 1024 * 1024, "encoded LLM request is too large");
     return config;
@@ -232,9 +239,9 @@ string extract(const string& driver, const Value& result) {
 
 void validate(const Config& config) { (void)endpoint(config); }
 
-std::string generate(const Config& config, const std::string& prompt) {
+std::string generate(const Config& config, const std::string& prompt, const std::string& schema) {
     const auto ep = endpoint(config);
-    const auto bytes = post(ep, request(config, ep, prompt));
+    const auto bytes = post(ep, request(config, ep, prompt, schema));
     const auto text = extract(config.driver, json::parse(bytes));
     if (!ep.keyEnv.empty()) {
         const auto* key = std::getenv(ep.keyEnv.c_str());

@@ -6,6 +6,7 @@
 #include "projection.hpp"
 #include "providers.hpp"
 #include "scene_model.hpp"
+#include "delegate.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -43,6 +44,7 @@ carol ai run "task" [--live|--manual] [--local-only] [--stages N] [--push] [--re
              [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
 carol ai run "task" --agent PROVIDER [--manual|--live] [--push] [--local-only]
 carol ai assign PROVIDER MODE ROLE
+carol ai enroll PROFILE                     extend a pending lead's options
 carol ai handoff PROVIDER MODE ROLE
 carol ai evidence FILE|--clear
 carol ai proposal | approve
@@ -53,6 +55,7 @@ carol ai status | prompt | abandon
 Start unassigned. Choose built-in CLIs or named profiles in any order.
 Use --repeat on plan/run for repeated providers (up to 99 stages).
 --agent starts one edit. handoff opens another assignment without invoking it.
+assign and handoff can also name a profile added after the job began.
 evidence supplies a JSON object to this assignment, or the next after completion.
 --stages N sets the job length (default 3 or fewer if the roster is smaller).
 --local-only restricts the roster to loopback HTTP profiles, including planning.
@@ -329,6 +332,9 @@ struct Job : Schedule {
                 out << (n ? "," : "") << quote_json(scopes[s.who][n]);
             out << "]}";
         }
+        out << "],\"roster\":[";
+        for (size_t i = 0; i < roster.names.size(); ++i)
+            out << (i ? "," : "") << quote_json(roster.names[i]);
         return out.str() + "]}";
     }
 
@@ -353,7 +359,7 @@ struct Job : Schedule {
     string context() const {
         if (id.empty()) return readOnly() ? memory::review(slug()) : memory::project(slug());
         if (!readOnly()) return record(slug() + ".context.txt");
-        if (!migrated) return record(slug() + ".review.context.txt");
+        if (!migrated || http()) return record(slug() + ".review.context.txt");
         // v0.2 saved one independent context. Derive any newly assigned
         // review from the original job's frozen provider notes, never today's.
         if (slug() == "claude") return record("review.context.txt");
@@ -370,7 +376,7 @@ struct Job : Schedule {
         return text;
     }
 
-    string prompt() const {
+    string prompt(LocalStep* step = nullptr) const {
         require(!legacy, legacyMessage);
         require(planning || current().assigned(), "choose the next provider with ai assign");
         std::ostringstream out;
@@ -378,10 +384,18 @@ struct Job : Schedule {
             const auto source = (id.empty() ? Path(".") : view()) / allowedEdits().front();
             require(!fs::is_symlink(source.parent_path()), "unsafe scene folder");
             const bool canEdit = !readOnly();
+            auto scene = read_file(source, max_scene_bytes);
+            const bool focus = step && (!step->expected.empty() || !step->focusId.empty()) && is3d();
+            if (focus) {
+                scene = step->focus(scene);
+                // Return the exact record used for a read-only review separately
+                // from the generated report, which can contain factual errors.
+                if (step->review) step->observed = scene;
+            }
             return scene_model::prompt(task, planning ? "" : current().role,
                 planning ? record("planning.context.txt") : contextWithEvidence(),
                 followup ? record(key() + "-review.md") : "", response,
-                planning ? options() : "", limit, canEdit, read_file(source, max_scene_bytes),is3d(),repeat);
+                planning ? options() : "", limit, canEdit, scene, is3d(), repeat, focus);
         }
         if (planning) {
             out << "Plan a serial Carol game project. Task: " << task
@@ -423,6 +437,46 @@ struct Job : Schedule {
         return out.str();
     }
 };
+
+Args providerScope(const string& name) {
+    const auto file = local / ("scope-" + name);
+    return fs::exists(fs::symlink_status(file)) ? decodeScope(read_file(file, 16384)) : Args{};
+}
+
+void snapshot(const Job& job, const string& name) {
+    job.archive(name + ".context.txt", memory::project(name));
+    job.archive(name + ".review.context.txt", memory::review(name));
+    job.archive(name + ".scope.txt", encodeScope(job.scopes.at(job.roster.index(name))));
+}
+
+// Enroll a single operator-selected profile. Never import a live registry
+// wholesale: earlier providers may have been removed or reconfigured since
+// this job started. Decode preserves the same canonical order on every load.
+bool enroll(Job& job, const string& name) {
+    if (std::find(job.roster.names.begin(), job.roster.names.end(), name) != job.roster.names.end())
+        return false;
+    auto live = providers::load();
+    if (job.localOnly) live.localOnly();
+    require(live.profiles.count(name), "unknown or disallowed profile; see carol ai provider list");
+    auto added = job.roster;
+    added.profiles.emplace(name, live.profiles.at(name));
+    added = providers::decode(added.encode());
+    if (job.localOnly) added.localOnly();
+
+    // A new alias may sort before existing aliases. Remap every old index
+    // by name, including frozen edit scopes, queued work and lead identity.
+    std::vector<Args> scopes(added.names.size());
+    auto remap = [&](int i) { return added.index(job.roster.names.at(i)); };
+    for (size_t i = 0; i < job.scopes.size(); ++i) scopes[remap(i)] = job.scopes[i];
+    const int who = added.index(name);
+    scopes[who] = providerScope(name);
+    for (auto& step : job.steps) step.who = remap(step.who);
+    if (job.lead >= 0) job.lead = remap(job.lead);
+    if (!job.repeat) job.steps.push_back(Step{who});
+    job.roster = std::move(added);
+    job.scopes = std::move(scopes);
+    return true;
+}
 
 Job load(bool current = true, bool localOnly = false, int stages = 0, bool repeat = false) {
     Job job;
@@ -482,10 +536,8 @@ Job load(bool current = true, bool localOnly = false, int stages = 0, bool repea
         }
     } else {
         job.setup(providers::load(), localOnly, stages, repeat);
-        for (size_t i = 0; i < job.roster.names.size(); ++i) {
-            auto scope = local / ("scope-" + job.roster.names[i]);
-            if (fs::exists(fs::symlink_status(scope))) job.scopes[i] = decodeScope(read_file(scope, 16384));
-        }
+        for (size_t i = 0; i < job.roster.names.size(); ++i)
+            job.scopes[i] = providerScope(job.roster.names[i]);
     }
     return job;
 }
@@ -509,12 +561,7 @@ void start(Job& j) {
         std::chrono::system_clock::now().time_since_epoch()).count());
     require(!fs::exists(local / "history" / j.id), "history ID already exists");
     j.archive("task.txt", j.task);
-    for (size_t i = 0; i < j.roster.names.size(); ++i) {
-        const auto& name = j.roster.names[i];
-        j.archive(name + ".context.txt", memory::project(name));
-        j.archive(name + ".review.context.txt", memory::review(name));
-        j.archive(name + ".scope.txt", encodeScope(j.scopes[i]));
-    }
+    for (const auto& name : j.roster.names) snapshot(j, name);
     j.archive("planning.context.txt", memory::planning());
     execute(".", {"git", "worktree", "add", "-q", "-b", j.branch(), j.path(), j.sha});
     j.phase = "pending";
@@ -528,7 +575,8 @@ void verify(const Job& j) {
             "AI worktree branch or HEAD changed; inspect before continuing");
 }
 
-void invoke(const Job& j, const string& p) {
+void invoke(const Job& j, const string& p, const LocalStep* localStep) {
+    require(!localStep || j.http(), "local delegation cannot invoke a coding CLI");
     if (j.http()) {
         const auto& config = j.roster.profiles.at(j.slug());
         const auto current = providers::load();
@@ -539,7 +587,8 @@ void invoke(const Job& j, const string& p) {
                 "profile changed since job start; restore its configuration or reassign");
         projection::inspect(j.path(), j.view(), {j.planning ? "PLAN.txt" : "REPORT.md"},
                             j.readOnly(), j.allowedEdits());
-        scene_model::apply(j.view(), llm::generate(config, p), j.planning, j.readOnly(), j.allowedEdits());
+        const auto response = localStep ? localStep->generate(config, p, j.is3d()) : llm::generate(config, p);
+        scene_model::apply(j.view(), response, j.planning, j.readOnly(), j.allowedEdits());
     } else if (j.slug() == "gemini") {
         const auto* cli = std::getenv("CAROL_GEMINI_CLI");
         if (!cli || string(cli) == "agy") {
@@ -708,7 +757,7 @@ void accept(Job& j) {
     }
 }
 
-void advance(Job& j, bool live, bool acceptManual) {
+void advance(Job& j, bool live, bool acceptManual, LocalStep* localStep = nullptr) {
     require(!j.legacy, legacyMessage);
     require(j.phase != "proposed", "inspect ai proposal, then ai approve or ai assign");
     require(j.phase != "waiting", "history request pending: ai request, then ai provide or ai deny");
@@ -739,7 +788,9 @@ void advance(Job& j, bool live, bool acceptManual) {
                     j.save();
                     if (j.planning) std::cout << "Planning with " << j.roster.labels[j.who()] << '\n';
                     else std::cout << '[' << j.index + 1 << "/" << j.limit << "] " << j.stage() << '\n';
-                    invoke(j, j.prompt());
+                    const auto prompt = j.prompt(localStep);
+                    if (localStep) j.archive(j.stage() + ".prompt.txt", prompt);
+                    invoke(j, prompt, localStep);
                 }
                 accept(j);
             } catch (const std::exception& ex) {
@@ -777,7 +828,7 @@ void advance(Job& j, bool live, bool acceptManual) {
     std::cout << "Review changes: git diff " << j.sha << "~" << j.limit << ".." << j.sha << '\n';
 }
 
-void assign(Job& j, const Args& a) {
+void assign(Job& j, const Args& a, bool show = true) {
     require(!j.legacy, legacyMessage);
     require(j.active() && (j.phase == "unassigned" || j.phase == "planning" ||
             j.phase == "proposed" || j.phase == "manual" || j.phase == "failed"),
@@ -788,7 +839,9 @@ void assign(Job& j, const Args& a) {
         require(j.planning && j.phase == "proposed", "no proposal to approve");
         j.steps = j.parse(j.proposal);
     } else {
+        const bool added = enroll(j, a[1]);
         j.set(j.index, j.roster.index(a[1]), a[2], operatorRole(a[1], a[3]));
+        if (added) snapshot(j, a[1]);
     }
     j.planning = j.followup = false;
     j.proposal.clear();
@@ -799,10 +852,10 @@ void assign(Job& j, const Args& a) {
     j.phase = "manual";
     j.save();
     if (!oldView.empty()) std::cout << "Preserved " << oldView.string() << '\n';
-    showManual(j);
+    if (show) showManual(j);
 }
 
-void handoff(Job& j, const Args& a) {
+void handoff(Job& j, const Args& a, bool show = true) {
     require(!j.legacy && !j.id.empty() && j.phase != "abandoned", "need an open or completed job");
     const bool append = j.phase == "done";
     if (append) {
@@ -813,7 +866,52 @@ void handoff(Job& j, const Args& a) {
     }
     j.repeat = true;
     j.steps.resize(j.limit, Step{0});
-    assign(j, a);
+    assign(j, a, show);
+}
+
+// The Node front end resolves the local model. Re-check its binding, scope
+// and the stage under the same job lock used for generation and acceptance.
+void delegate(const Args& a) {
+    require(a.size() == 9 && a[8] == "--live" && (a[2] == "edit" || a[2] == "review") &&
+            (a[4] == "new" || a[4] == "continue") && (a[6] == "structured" || a[6] == "plain"),
+            "use carol delegate");
+    const auto& name = a[1];
+    const auto task = checkedText(a[3], 4096);
+    require(task != "@saved", "delegate requires explicit instructions");
+    auto available = providers::load();
+    available.localOnly();
+    require(available.profiles.count(name), "delegate requires a registered local HTTP profile");
+    const bool resume = a[4] == "continue";
+    Job j = resume ? load() : load(false, true, 1);
+    LocalStep request{a[2] == "review", a[6] == "plain", a[5], a[7]};
+    request.check(j.is3d());
+    if (resume) {
+        require(!j.legacy && !j.push && !j.planning && !j.revise &&
+                (j.phase == "done" || ((j.phase == "failed" || j.phase == "unassigned") &&
+                                       j.index + 1 == j.limit)),
+                "finish the open assignment first; continue needs a completed job or failed/open final step without push or revise");
+        if (j.roster.profiles.count(name)) {
+            const auto& saved = j.roster.profiles.at(name);
+            const auto& live = available.profiles.at(name);
+            require(saved.driver == live.driver && saved.base == live.base && saved.model == live.model &&
+                    saved.keyEnv == live.keyEnv, "profile changed; select a new name");
+        }
+        require(request.review || scene_model::mayEdit(j.roster.profiles.count(name) ?
+                    j.scopes[j.roster.index(name)] : providerScope(name), j.is3d()), "profile cannot edit the scene");
+        handoff(j, Args{"handoff", name, a[2], task}, false);
+    } else {
+        j.task = task;
+        j.set(0, j.roster.index(name), a[2], task);
+        require(request.review || !j.readOnly(), "profile cannot edit the scene");
+        start(j);
+    }
+    require(j.http() && !j.push && j.index + 1 == j.limit && j.readOnly() == request.review,
+            "delegation requires one local assignment");
+    const auto report = j.key() + ".md";
+    advance(j, true, false, &request);
+    require(j.phase == "done", "delegation incomplete; inspect ai status");
+    std::cout << "{\"job\":" << j.describe() << ",\"report\":" << quote_json(j.record(report))
+              << ",\"observed\":" << request.observed << "}\n";
 }
 
 void evidence(Job& j, const string& file) {
@@ -857,6 +955,7 @@ int pipeline(const std::vector<std::string>& a) {
             return 0;
         }
         if (a[0] == "provider") { Lock lock; return providers::command(Args(a.begin()+1, a.end())); }
+        if (a[0] == "local-step") { Lock lock; delegate(a); return 0; }
         if (a[0] == "history") return memory::history(Args(a.begin() + 1, a.end()));
         if (a[0] == "memory") {
             Lock lock;
@@ -866,6 +965,18 @@ int pipeline(const std::vector<std::string>& a) {
             Job j = load();
             require(j.active() && j.phase == "proposed", "no pending proposal");
             std::cout << j.proposal << '\n';
+            return 0;
+        }
+        if (a.size() == 2 && a[0] == "enroll") {
+            Lock lock;
+            Job j = load();
+            require(j.active() && j.planning && (j.phase == "planning" || j.phase == "failed"),
+                    "enroll a new provider while the lead plan is open");
+            require(enroll(j, a[1]), "provider already frozen in this job; use a new name");
+            snapshot(j, a[1]);
+            prepare(j);
+            j.save();
+            std::cout << "Added " << a[1] << " to the pending plan. Check ai prompt, then resume.\n";
             return 0;
         }
         if ((a.size() == 4 && a[0] == "handoff") || (a.size() == 2 && a[0] == "evidence")) {

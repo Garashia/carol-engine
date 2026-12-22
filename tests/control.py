@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory(dir=Path.cwd(),prefix='.carol-control-') as roo
     project=Path(root)/'game'
     run('new',project,'--3d')
     os.chdir(project)
+    assert 'carol brief' in Path('AGENTS.md').read_text()
+    assert 'main' in json.loads(run('brief'))['ids']
     tools=json.loads(run('capabilities','--json'))['tools']
     assert 'world/hud.js' in json.loads(run('validate','--all'))['syntax']
     assert 'inspect' in tools and 'patch' in tools and 'generator' not in tools
@@ -45,6 +47,11 @@ with tempfile.TemporaryDirectory(dir=Path.cwd(),prefix='.carol-control-') as roo
         mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         assert len(rpc(mcp,'tools/list')['result']['tools'])==len(tools)
         assert 'error' in rpc(mcp,'tools/call',dict(name='shell'))
+        assert not call('brief')['localModels']
+        for name in ['delegate','model_discover','model_connect']:
+            assert name not in tools
+            assert 'error' in rpc(mcp,'tools/call',dict(name='carol_'+name,arguments={}))
+        call('scene',True,id='main',target='checkout')
         assert call('schema',type='camera')['fov']=='fov'
         before=call('scene',id='main')['fov']
         patch={'main':{'fov':74}}

@@ -83,6 +83,20 @@ Try the following commands in [a copy of the game](getting-started.md). They add
 
 ## AI
 
+### Agent tools
+
+Run these from the project root. The controller uses Node.js 22 or newer. See [agent workflows](agent.md), [discovery](model-discovery.md) and [GGUF launch](local-model.md).
+
+| Command | Action |
+| --- | --- |
+| `brief` | Read project type, up to 128 IDs, current job and next actions. |
+| `mcp [--local-models]` | Expose tools over stdio. Optionally allow local discovery, registration and inference. |
+| `model discover [--base URL]` | Read loopback catalogues without sending a prompt. |
+| `model connect NAME MODEL --base URL [--driver DRIVER]` | Register a model listed by a local server. |
+| `model inspect FILE.gguf` / `model start FILE.gguf [--context N] [--port PORT]` | Check the header or start an installed llama-server. |
+| `model status` / `model stop` | Check or stop the managed server. |
+| `delegate 'TASK' [--continue] [--review [--focus ID]] [--expect PATCH] [--plain]` | Run one local assignment. Select a unique discovered model, `--provider NAME`, `--base URL --model ID` or `--gguf FILE [--context N]`. |
+
 [Connect providers](providers.md) · [Assign and hand off work](pipeline.md) · [Memory and history](memory.md)
 
 ### Providers and instructions
@@ -116,6 +130,7 @@ Start from a clean Git working tree with an initial commit and a configured Git 
 | --- | --- |
 | `ai run 'TASK' --manual` | Start a manual job. Omitting the mode in `ai run 'TASK'` gives a preview. |
 | `ai run 'TASK' --live` | Send work to the assigned CLI or API. If no provider is assigned, wait for an assignment. |
+| `ai enroll NAME` | Add a newly registered profile to a pending lead's options. |
 | `ai assign NAME MODE 'ROLE'` | Assign or reassign the current stage. |
 | `ai proposal` / `ai approve` | Read or accept the lead model's proposal. |
 | `ai status` / `ai prompt` | Inspect job state and working directories, or read the current instructions. |

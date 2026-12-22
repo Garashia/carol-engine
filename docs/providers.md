@@ -4,6 +4,8 @@
 
 [Manual](README.md) · [Assign AI work](pipeline.md) · [AI commands](cli.md#ai)
 
+An assistant can [delegate a single scene task](agent.md) using [server discovery](model-discovery.md) or [a GGUF file](local-model.md). For persistent named connections, follow the steps below.
+
 Give each model connection a name, then use that name when assigning work. For example, a model running on your PC as `local-fox` can edit a scene in one job and review it in another. **Players need no LLM or API key.**
 
 | Connection | How to select it in Carol | What it can do |
@@ -267,7 +269,7 @@ A reviewer returns only `{"report":"Review findings"}`. HTTP models cannot rewri
 
 - **Names and limits.** Each name must start with a lowercase ASCII letter and contain 1–32 lowercase letters, digits or hyphens. Carol reserves its built-in names, `all`, `current`, `planning`, names starting with `plan-` and names containing `-review` or `-followup`. Store up to 32 profiles in `.carol/providers.json`.
 - **Credentials.** Pass an **environment variable name** to `--key-env`. Keep key values out of command arguments, scenes, notes and files tracked by Git. External CLIs started from the same terminal can inherit environment variables. Use `unset` to clear keys you no longer need before the next stage.
-- **Changing profiles.** Check registrations with `./carol ai provider list`. Use `./carol ai provider remove local-fox` to remove an unused profile. To change settings, add a profile under a different name or remove the old profile and register it again. If you change or remove a profile during a job, Carol stops when it tries to use that name. Restore the original settings or switch to another candidate available at the start of the job.
+- **Changing profiles.** Check registrations with `./carol ai provider list`. Use `./carol ai provider remove local-fox` to remove an unused profile. To change settings, add a profile under a different name or remove the old profile and register it again. If you change or remove a profile during a job, Carol stops when it tries to use that name. Restore the original settings or assign a different name. A [newly registered profile](pipeline.md) can join the current job.
 - **Connection failure.** Check the server's model list from the same terminal. Carol bypasses HTTP proxies and does not follow redirects. It allows 10 seconds to connect, 180 seconds for the entire request and up to 4 MiB per response. If loading the model takes too long, preload it on the server.
 - **HTTP errors.** For `401` or `403`, check that the current shell has access to the named variable and the key has access to the model. For `404`, check the model ID and URL suffix. For `429`, check quota and billing before retrying. Avoid repeated requests.
 - **The connection test passes but the task fails.** The test checks only a short reply. Check that the model's context window can fit the input, review its output limit and chat template, and narrow the request to one task. Inspect the failed stage with `./carol ai status` and [switch providers or resume manually](pipeline.md).

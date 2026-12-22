@@ -644,6 +644,70 @@ ai handoff tester edit append >"$root/manual"
 ai abandon
 ai provider remove tester
 
+# New profiles may enter an existing job by explicit assignment. Re-sorting
+# must never rebind a prior slot or someone else's frozen edit permissions.
+ai provider add zed ollama demo:1b --base http://127.0.0.1:4321
+ai scope zed web/assets/
+ai memory add task zed private-zed
+ai run expand --manual --stages 2 --step zed edit first >"$root/manual"
+job=$(field id)
+echo 'zed work' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = unassigned
+ai scope zed --reset
+ai provider add alpha openai-local demo --base http://127.0.0.1:4321/v1
+ai memory add task alpha alpha-task
+ai memory add decision alpha alpha-private
+ai scope alpha web/scene.json
+ai evidence "$root/evidence"
+ai assign alpha review 'late review' >"$root/manual"
+[[ "$(ai prompt)" == *alpha-task* && "$(ai prompt)" != *alpha-private* ]]
+[[ "$(ai prompt)" == *evidence-secret* && "$(ai prompt)" != *private-zed* ]]
+ai status | python3 -c '
+import json,sys
+j=json.load(sys.stdin)
+assert [(s["provider"],s["scope"]) for s in j["steps"]] == [("zed",["web/assets/"]),("alpha",["web/scene.json"])]
+'
+echo 'check' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+test "$(field phase)" = done
+ai provider remove zed
+ai provider add zed ollama changed-model --base http://127.0.0.1:4321
+ai provider add beta ollama demo --base http://127.0.0.1:4321
+ai evidence "$root/evidence"
+ai handoff beta edit third >"$root/manual"
+[[ "$(ai prompt)" == *evidence-secret* && "$(ai prompt)" != *alpha-private* ]]
+echo 'third work' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+ai handoff zed edit frozen >"$root/manual"
+[[ "$(ai prompt)" == *"Read only"* ]]
+fail_ai resume --live
+grep -q 'profile changed' "$root/output"
+ai abandon
+
+# Only the operator may enroll new planning candidates. The lead and queued
+# stages retain their identities across enrollments, including local-only jobs.
+ai run plan-now --local-only --manual --lead zed --stages 2 >"$root/manual"
+ai provider add aardvark ollama demo --base http://127.0.0.1:4321
+ai provider add hosted openai demo
+fail_ai enroll hosted
+fail_ai assign hosted review blocked
+fail_ai handoff hosted review blocked
+echo 'aardvark edit new task' >"$(field worktree)/PLAN.txt"
+fail_ai resume --manual
+ai enroll aardvark
+test "$(field lead)" = zed
+[[ "$(ai prompt)" == *aardvark* && "$(ai prompt)" != *private-zed* ]]
+ai resume --manual >"$root/manual"
+ai approve >"$root/manual"
+test "$(field stage)" = aardvark
+echo 'task completed' >"$(field worktree)/REPORT.md"
+ai resume --manual >"$root/manual"
+ai assign zed review 'task result' >"$root/manual"
+test "$(field stage)" = zed
+ai abandon
+for alias in alpha beta zed aardvark hosted; do ai provider remove "$alias"; done
+
 # A legacy job remains discoverable and can be abandoned without losing edits.
 mkdir .carol/ai-101
 echo 'unfinished' >.carol/ai-101/pending.txt

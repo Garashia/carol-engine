@@ -292,4 +292,4 @@ async function run(cli,opts){
   save(dir,'report.json',JSON.stringify(report,null,2));
   return report;
 }
-module.exports={Session,run,folder,check,object,name,integer};
+module.exports={Session,run,selectRoot,folder,check,object,name,integer};

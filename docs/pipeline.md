@@ -18,7 +18,16 @@ For each stage, choose `edit` to allow game changes or `review` for an independe
 
 The default is three stages. Use `--stages 1` for a single provider. For four stages, make at least four providers available and pass `--stages 4` when starting the job. By default you can use each name once for the main stages. Planning and revisions after a review do not count toward this limit. The examples below use three stages.
 
-`--local-only` restricts both planning and execution to `ollama` and `openai-local` profiles. If fewer than three qualify, the default stage count matches the number available. A local server may still forward requests elsewhere, and an explicit Git `--push` still works. Carol fixes the profiles and edit scopes when a job starts. New profiles become available on the next job.
+`--local-only` restricts both planning and execution to `ollama` and `openai-local` profiles. If fewer than three qualify, the default stage count matches the number available. A local server may still forward requests elsewhere, and an explicit Git `--push` still works. Carol freezes each initial profile and edit scope when the job starts. To add another provider later, register a **new name** and use it directly in `ai assign` for an open slot or `ai handoff` after a checkpoint. For example, choose a local model already installed on your server.
+
+```sh
+./carol ai provider add extra ollama llama3.2
+./carol ai scope extra web/world.json
+./carol ai handoff extra review 'Check the camera references'
+./carol ai prompt
+```
+
+When a lead is still preparing a proposal, `./carol ai enroll extra` adds the new option to its prompt. A proposal alone cannot enroll providers. Check the `roster` in `ai status`. A newly admitted profile receives its own snapshot of permissions, project notes and independent review context. Other assignments keep their original settings. Local-only jobs continue to reject hosted providers. Reusing an existing name with a different model, endpoint, driver or key variable blocks live invocation. Use another name to change configurations.
 
 > Jobs already in progress from 0.2 or 0.3 keep their original roles and order. Finish a 0.1 job with 0.1, or use `./carol ai abandon` to stop resuming it before starting a new job.
 
@@ -36,7 +45,7 @@ The default is three stages. Use `--stages 1` for a single provider. For four st
 ./carol ai resume --live
 ```
 
-`handoff` opens a fresh working directory. It never starts a model on its own. On a completed job it appends one stage to the same branch and task. On an open assignment it replaces the current assignment from the last committed snapshot, preserving unfinished edits in their previous directory. The roster, scopes, local-only setting and push policy stay with the job. Use `ai status` to check them. The stage count cannot exceed 99.
+`handoff` opens a fresh working directory. It never starts a model on its own. On a completed job it appends one stage to the same branch and task. On an open assignment it replaces the current assignment from the last committed snapshot, preserving unfinished edits in their previous directory. Previously admitted profiles, scopes, local-only setting and push policy stay with the job. Use `ai status` to check them. The stage count cannot exceed 99.
 
 To queue repeated names, include `--repeat` on `ai plan` or `ai run`. With explicit steps it defaults to the number supplied. Use `--stages N` for additional empty slots. Reuse also works for lead proposals when enabled.
 
@@ -197,7 +206,7 @@ Choose either `--lead` or `--step`. Switching this example from `--manual` to `-
 
 `plan`, `project`, and `run` without an execution mode keep the preview local. Compare the two `project` commands to see how an independent review omits `failure` and `decision` notes. To keep a previous provider's conclusions out of the review, leave them out of the shared task and role instructions too.
 
-Carol takes a snapshot of notes and edit scopes when a job starts. Configure `scope` per provider. A file path matches exactly, and a directory ending in `/` includes its contents. The example limits Gemini's edits to `web/game.js` and `web/modules/`. The initial independent review is read-only regardless of scope. To restore the default `web/` and `extensions/` scope for future jobs, run `./carol ai scope gemini --reset`.
+Carol snapshots notes and edit scopes when each provider joins a job. Configure `scope` per provider. A file path matches exactly, and a directory ending in `/` includes its contents. The example limits Gemini's edits to `web/game.js` and `web/modules/`. The initial independent review is read-only regardless of scope. To restore the default `web/` and `extensions/` scope for future jobs, run `./carol ai scope gemini --reset`.
 
 You can also inspect roles and scopes in the editor's **AI Pipeline** panel. Keep secrets out of role instructions. See [provider notes and history](memory.md).
 
