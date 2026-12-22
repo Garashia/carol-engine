@@ -1,46 +1,48 @@
-# Carol Engine マニュアル
+# Carol Engine manual
 
-[プロジェクト概要](../README.md) · [コマンド一覧](cli.md) · [Wiki の実習](https://github.com/Garashia/carol-engine/wiki) · [変更の提案](CONTRIBUTING.md)
+**English** · [日本語](ja/README.md)
 
-**Carol 0.4.0** の使い方と仕様をまとめています。手元の版は `./carol --version` で確認できます。別の版を使っている場合は、そのソースに付属する `docs/README.md` から読み始めてください。
+[Project overview](../README.md) · [CLI reference](cli.md) · [Wiki](https://github.com/Garashia/carol-engine/wiki) · [Contributing](CONTRIBUTING.md)
 
-## はじめて使う
+This manual covers **Carol 0.4.0**. Run `./carol --version` to check your copy. If you have a different version, open the `docs/README.md` that came with its source.
 
-**[白いキツネの速さを変えて、遊べる HTML を作る](getting-started.md)**
+## Get started
 
-付属ゲーム *Ember Vale* を複製し、最初の穴を飛び越えて、速度を変える前後の違いを比べます。必要なものは Git、C++17 対応コンパイラ、GNU Make とブラウザです。
+**[Change the fox’s speed and export a playable HTML file](getting-started.md)**
 
-## ゲームを作る
+Make a copy of *Ember Vale*, jump across the first gap, and compare where you land at two different speeds. You’ll need Git, a C++17 compiler, GNU Make, and a browser.
 
-| 作業 | ガイド | 参照先 |
+## Make a game
+
+| Task | Guide | Reference |
 | --- | --- | --- |
-| 足場や結晶を並べる | [Scene と Inspector](editor.md#最初の編集) | [ショートカット](editor.md#ショートカット) |
-| ランタンや門に仕掛けを付ける | [結晶を拾うと門が現れる](behaviors.md#スイッチで門を出現させる) | [イベント](behaviors.md#どの瞬間に動くか) · [アクション](behaviors.md#何を変更できるか) |
-| 新しいステージを定義する | [結晶が1個のシーン](runtime.md#シーンを作る) | [座標と保存時の制限](editor.md#データの扱い) |
-| ゲームのルールや描画を変える | [ゲームコードを差し替える](runtime.md#ゲームコードを差し替える) | [Canvas 2D の共通部品](runtime.md#共通部品から新しいゲームを作る) |
-| 他の言語を使う | [C++・Rust・Lua のサンプル](extensions.md#ゲーム内で動くサンプル) | [拡張 API](extensions.md#毎フレームの処理) · [Python・Go の制作ツール](extensions.md#制作ツール) |
-| 遊べるか確かめて配る | [結晶の保持とゴールのテスト](playtest.md) | [配布形式の選択](publish.md) · [公開と更新](publish.md#github-pages-で公開する) |
+| Place platforms and crystals | [Scene and Inspector](editor.md#first-edit) | [Keyboard shortcuts](editor.md#keyboard-shortcuts) |
+| Add behaviors to objects | [Reveal a gate when the fox collects a crystal](behaviors.md#reveal-the-gate-with-a-crystal) | [Events](behaviors.md#events) · [Actions](behaviors.md#actions) |
+| Define a new level | [A scene with one crystal](runtime.md#scene-format) | [Coordinates and validation](editor.md#saving-and-validation) |
+| Change the rules or rendering | [Embed the game](runtime.md#embed-the-game) | [Canvas 2D components](runtime.md#build-a-game-with-the-runtime) |
+| Use other languages | [C++, Rust, and Lua examples](extensions.md#game-extensions) | [Extension API](extensions.md#extension-api) · [Python and Go tools](extensions.md#development-tools) |
+| Test and share | [Check respawns and the finish line](playtest.md) | [Export formats](publish.md) · [GitHub Pages](publish.md#publish-to-github-pages) |
 
-## AI と開発する
+## Work with AI
 
-**1モデルだけで試す**なら、[Ollama での最初の1工程](providers.md#まず-ollama-で1工程だけ試す) から始めます。担当を増やすときも、役割と順番はジョブごとに決められます。
+For a first run, [try one stage with Ollama](providers.md#run-one-stage-with-ollama). You can choose the models, roles, and order for each job.
 
-- **接続する**　[ローカル推論サーバー](providers.md#使っているローカルサーバーを選ぶ) · [GPT・Gemini・Claude などの API](providers.md#クラウド-api-をコーディング-cli-と別に登録する) · [コーディング CLI](pipeline.md#3-事前に手順を組む)
-- **仕事を渡す**　[自分で指名](pipeline.md#1-まず手動で-1-工程ずつ試す) · [最初の AI に分担案を依頼](pipeline.md#2-最初の-ai-に分担案を頼む) · [渡すメモと履歴の選択](memory.md)
-- **結果を受け取る**　[途中のシーンを検証](playtest.md#工程の合間に変更を試す) · [差分を確認して取り込む](pipeline.md#7-差分を確認して取り込む)
+- **Connect** a [local server](providers.md#choose-a-local-server), a [cloud API such as GPT, Gemini, or Claude](providers.md#connect-to-cloud-apis), or a [coding CLI](pipeline.md#3-schedule-stages-in-advance).
+- **Assign the work** [one stage at a time](pipeline.md#1-assign-one-stage-at-a-time) or [ask a model for a plan](pipeline.md#2-ask-a-model-to-propose-a-plan). [Choose which notes and reports to share](memory.md).
+- **Review the result** by [testing between stages](playtest.md#between-stages) and [inspecting the changes before you merge](pipeline.md#7-review-and-merge-the-changes).
 
-## コマンドや実装を調べる
+## Look up a command or read the source
 
-- [CLI リファレンス](cli.md) で、引数、保存先、外部送信の有無を調べられます。
-- [設計と調査資料](design.md) では、htmx から取り入れた考え方や、シーンと実行中の状態を分ける理由を説明しています。
-- [開発者ガイド](CONTRIBUTING.md) には、実装の場所、テスト方法、不具合や修正の伝え方があります。
+- The [CLI reference](cli.md) covers arguments, output files, and which commands send data elsewhere.
+- The [design notes](design.md) explain how htmx influenced Carol and why the saved scene and the running game have separate state.
+- The [contributor guide](CONTRIBUTING.md) maps features to source files and tests, and explains how to report issues and propose fixes.
 
-## 困ったとき
+## Troubleshooting
 
-| 症状 | 最初に確認すること |
+| Symptom | Start here |
 | --- | --- |
-| エディターが開かない、保存先が分からない | [起動と保存の確認](getting-started.md#困ったとき) |
-| `check` は通るのに自動プレイが失敗する | [付属シーンの操作と期待値](playtest.md) |
-| モデルに接続できない | [登録名、URL、認証の確認](providers.md#設定の管理とトラブル対処) |
-| AI の処理が途中で止まった | [ジョブの状態と再開方法](pipeline.md#6-保存先と停止時の対応) |
-| 公開先の更新に失敗した | [GitHub Pages の復旧](publish.md#3-アップデートと復旧) |
+| The editor won’t open or you can’t find your save | [Server and save options](getting-started.md#troubleshooting) |
+| `check` passes but an automated playtest fails | [The sample route and its expected results](playtest.md) |
+| A model won’t connect | [Profile names, endpoints, and credentials](providers.md#manage-profiles-and-troubleshoot) |
+| An AI job has stopped | [Job state and recovery](pipeline.md#6-find-job-files-and-resume-work) |
+| A Pages update failed | [Recover a deployment](publish.md#3-update-or-recover-a-deployment) |

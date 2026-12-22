@@ -1,32 +1,29 @@
-# Canvas 2D ランタイム
+# Canvas 2D runtime
 
-[マニュアル](README.md) · [シーンの CLI](cli.md#シーン) · [イベントと効果](behaviors.md) · [ゲーム拡張](extensions.md)
+**English** · [日本語](ja/runtime.md)
 
-Carol 0.4.0 の標準エディターは横スクロールの Canvas 2D ゲーム用です。3D シーンや Three.js の統合は含みません。
+[Manual](README.md) · [Scene commands](cli.md#scene) · [Events and actions](behaviors.md) · [Game extensions](extensions.md)
 
-`make serve` で起動し、エディターで **Play** を押します。別タブで遊ぶには
-**Open game** を選びます。`web/play.html` が単独プレイ用の入口です。
-`./carol build` を実行すると、このページが `dist/index.html` になります。
-ES Modules と fetch を使うので、ファイルを直接ダブルクリックせず HTTP で開いてください。
+The built-in editor in Carol 0.4.0 supports side-scrolling Canvas 2D games. It does not include 3D scenes or Three.js integration.
 
-## Ember Vale の遊び方
+Run `make serve` and click **Play** in the editor. Select **Open game** to play in a separate tab. The standalone player starts at `web/play.html`. Running `./carol build` turns that page into `dist/index.html`. These pages use ES modules and `fetch`, so open them over HTTP.
 
-白いキツネを動かして、右端に光る門を目指します。金色の結晶は全8個。
-すべて集めなくてもゴールできます。途中のランタンに触れると水色に変わります。
-穴に落ちたりトゲに触れたりすると、集めた結晶を保持して最後のランタンから再開します。
+## Play Ember Vale
 
-- 左右は ← → または A D。ジャンプは Space、↑ または W。
-- タッチ時は画面左下の左右ボタン、右下のジャンプボタン。押しながら別の指でジャンプできます。
-- R で最初から。クリア後は Enter または画面タップでも再開します。
-- 音声が止まっている場合はゲーム画面をタップするかキーを押してください。
+Guide the white fox to the glowing gate on the right. The level has eight golden crystals. You can reach the goal even if you miss some. Touch the lantern to turn it light blue. If you fall into a pit or touch spikes, you'll keep your crystals and restart at the last lantern you activated.
 
-## シーンを作る
+- Run with ← / → or A / D. Jump with Space, ↑, or W.
+- On a touchscreen, hold the left or right button in the lower left and tap the jump button in the lower right with another finger.
+- Press R to start over. After winning, you can also press Enter or tap the screen to restart.
+- If audio is suspended, tap the game or press a key.
 
-オブジェクトに `on` を付けると、取得、着地、復帰などのイベントを設定できます。[イベントの書式と条件](behaviors.md) を参照してください。
+## Scene format
 
-`web/scene.json` の座標は左上原点で、右が X の正方向、下が Y の正方向です。
-表示範囲は 640 × 360、横幅は 640 ～ 32,000 ピクセル、縦は 360 ピクセルです。
-下記は結晶を1個だけ置いた例です。別ファイルに保存して **Import scene** から試せます。
+Add `on` to an object to respond to events such as collecting a crystal, landing, or respawning. See [Object behaviors](behaviors.md) for syntax and conditions.
+
+Coordinates in `web/scene.json` start at the top left. X increases to the right and Y increases downward. The viewport is 640 × 360 px. The scene can be 640–32,000 px wide and must be 360 px high.
+
+To try this level with a single crystal, save the JSON to a separate file and choose **Import scene**.
 
 ```json
 {
@@ -40,18 +37,15 @@ ES Modules と fetch を使うので、ファイルを直接ダブルクリッ�
 }
 ```
 
-各オブジェクトに一意の ID と名前、種類、左上座標 `x,y`、大きさ `w,h` が必要です。
-種類は `player`、`goal`（各1個）、`platform`、`shard`、`checkpoint`、`spikes`。
-プレイヤーには移動速度 `speed` とジャンプの初速 `jump` を指定します。
-速度の単位はピクセル毎秒、重力はピクセル毎秒毎秒です。
-足場・プレイヤー・ランタン・門の下端や接地位置を合わせてください。
-たとえば地面が Y=270、キツネの高さが32なら、キツネを Y=238 に置きます。
-JSON の構造が正しくても、壁に埋め込んだりジャンプ距離を超える穴を作ったりすると遊べません。
+Every object needs a unique ID, a name, a type, top-left coordinates `x` and `y`, and dimensions `w` and `h`. Include exactly one `player` and one `goal`. You can also place `platform`, `shard`, `checkpoint`, and `spikes` objects.
 
-## ゲームコードを差し替える
+Set the player's running speed with `speed` and initial jump speed with `jump`. Speeds use pixels per second and gravity uses pixels per second squared.
 
-`web/engine.js` は共通部品、`web/game.js` は Ember Vale 固有のルールと描画です。
-ゲームとエディターは同じ `createGame` を使用します。別のページから組み込む例です。
+Line up the bottom edges of the player, lantern, and gate with the platforms they stand on. For example, if the ground starts at Y = 270 and the fox is 32 px tall, place the fox at Y = 238. A scene can pass JSON validation and still be unplayable if the player starts inside a wall or a gap is too wide to jump.
+
+## Embed the game
+
+`web/engine.js` contains reusable components. `web/game.js` defines Ember Vale's rules and rendering. The editor and the standalone player both call `createGame`. You can use the same function to embed the game in another page.
 
 ```js
 import { Assets } from './engine.js';
@@ -66,21 +60,17 @@ await game.ready;
 game.play();
 ```
 
-`createGame` は生成直後に静止画を描きます。`play()` は拡張の読み込みを待って再生し、
-`pause()` は一時停止、`reset()` は最初の編集状態に戻します。
-`setScene(json)` でシーンを交換し、`lookAt(x)` でカメラ左端を移動、
-`setMuted(true)` で消音、`destroy()` でループ・入力・音声を解放します。
-`getState()` の戻り値と `onState` の引数は
-`{status,score,total,time,deaths,cameraX,cameraY,player,checkpoint,extensionError}`。
-状態は `idle`、`playing`、`paused`、`won` のいずれかです。
-拡張の読み込み失敗時には `onError` に通知し、標準の処理で続行します。
-C++、Rust、Lua のゲーム処理と Python、Go の制作ツールは[拡張ガイド](extensions.md)にまとめています。
+`createGame` draws a still frame immediately. `play()` waits for extensions to load and starts the game. `pause()` pauses it and `reset()` returns it to the initial editing state.
 
-## 共通部品から新しいゲームを作る
+Use `setScene(json)` to replace the scene, `lookAt(x)` to move the camera's left edge, `setMuted(true)` to mute audio, and `destroy()` to release loop, input, and audio resources.
 
-`web/assets/` に画像や JSON、`web/modules/` に自作モジュールを置くと、ビルドにも含まれます。
-次の例は横並びの4コマを1秒に10コマの速さで再生するものです。
-自分の 128 × 32 ピクセルの画像を `web/assets/walk.png` に置いてください。
+`getState()` returns the same fields that `onState` receives, namely `{status,score,total,time,deaths,cameraX,cameraY,player,checkpoint,extensionError}`. The possible values of `status` are `idle`, `playing`, `paused`, and `won`. If extensions fail to load, the game calls `onError` and continues with its built-in logic.
+
+The [extensions guide](extensions.md) covers C++, Rust, and Lua game logic and Python and Go development tools.
+
+## Build a game with the runtime
+
+Store images and JSON in `web/assets/` and custom modules in `web/modules/` to include them in the build. The example below plays four frames arranged in a horizontal strip at 10 frames per second. Supply a 128 × 32 px sprite sheet at `web/assets/walk.png`.
 
 ```js
 import { Assets, GameLoop, Sprite, SpriteAnimation, Input } from './engine.js';
@@ -101,19 +91,19 @@ const loop = new GameLoop(dt => {
   walk.draw(ctx, x, 50, 64, 64, input.axis() < 0);
 });
 loop.start();
-// 終了時に loop.stop(); input.destroy();
+// Clean up when finished.
+// loop.stop(); input.destroy();
 ```
 
-| 部品 | 用途 |
+| Component | What it does |
 | --- | --- |
-| GameLoop | 既定は 120 Hz の固定ステップ。描画は requestAnimationFrame。dt は秒。 |
-| Input | キーの割り当て、押し続ける held と1回だけの pressed、左右の axis、複数タッチ。 |
-| moveBody / overlaps | 軸に沿った矩形の移動・衝突と重なり判定。静止した足場、上から乗る oneWay に対応。回転や剛体同士の反発は対象外。 |
-| Camera | lookAt で位置指定、follow で滑らかに追跡。 |
-| Sprite / SpriteAnimation | 画像の切り出し、拡縮・左右反転、コマ送り。 |
-| Assets | 画像と JSON を読み込み、同じリソースへのリクエストを再利用。 |
-| Sound | unlock で Web Audio を初期化し、tone で効果音を合成。 |
-| Particles | emit で粒子を生成し、update と draw で落下・消滅を描画。 |
+| `GameLoop` | Runs fixed updates at 120 Hz by default and renders with `requestAnimationFrame`. The time step `dt` is in seconds. |
+| `Input` | Handles key bindings, continuous input with `held`, single presses with `pressed`, horizontal movement with `axis`, and multitouch. |
+| `moveBody` / `overlaps` | Moves axis-aligned rectangles and checks collisions and overlaps. Supports stationary platforms and `oneWay` platforms you can land on from above. Rotation and rigid-body bounce are outside its scope. |
+| `Camera` | Positions the camera with `lookAt` or smoothly tracks a target with `follow`. |
+| `Sprite` / `SpriteAnimation` | Crops, scales, and flips images horizontally and advances animation frames. |
+| `Assets` | Loads images and JSON and reuses requests for the same resource. |
+| `Sound` | Initializes Web Audio with `unlock` and synthesizes effects with `tone`. |
+| `Particles` | Creates particles with `emit` and uses `update` and `draw` to show them falling and fading away. |
 
-`node tests/runtime.mjs` は同梱ステージを前提に、結晶8個・復活・ゴール・再開を検査します。
-描画 API を置き換えたロジックテストです。ステージを作り替えたら、テストのジャンプ位置も見直してください。
+Run `node tests/runtime.mjs` to check collection of all eight crystals, respawning, winning, and restarting in the bundled level. This logic test uses a stubbed drawing API. If you redesign the level, revisit the jump positions in the test.

@@ -1,33 +1,35 @@
-# AI の担当を決めて、1 工程ずつ引き継ぐ
+# Assign AI work one stage at a time
 
-[マニュアル](README.md) · [モデルの接続](providers.md) · [メモと履歴](memory.md) · [AI コマンド](cli.md#ai)
+**English** · [日本語](ja/pipeline.md)
 
-Carol 0.4.0 の新規ジョブは、役割も順番も未割り当てです。組み込みのコーディング CLI と [ローカル LLM・クラウド API](providers.md) の登録名を **任意の順番** で使えます。担当を決めるタイミングは選べます。
+[Manual](README.md) · [Connect providers](providers.md) · [Memory and history](memory.md) · [AI commands](cli.md#ai)
 
-| 進め方 | 開始時の指定 | 次の担当を決める人 |
+New jobs in Carol 0.4.0 start with no preset roles or execution order. You can mix built-in coding CLIs and [local LLM or cloud API profiles](providers.md) **in any order**. Choose when to assign each stage.
+
+| Workflow | Option at startup | Who chooses the next provider? |
 | --- | --- | --- |
-| 出来具合を見てから決める | 担当の指定なし | 開発者が `ai assign` でその都度指名 |
-| 最初の AI に相談する | `--lead PROVIDER` | AI が提案し、開発者が採用または指名 |
-| 手順が決まっている | `--step PROVIDER MODE ROLE` を工程数まで | 開発者が書いた順。残りは後で指名 |
+| Decide after seeing the results | Leave stages unassigned | You assign each stage with `ai assign` |
+| Ask a model for a plan | `--lead PROVIDER` | The model proposes a plan. You approve it or make your own assignments. |
+| Schedule the work up front | Repeat `--step PROVIDER MODE ROLE` up to the number of stages | Carol follows your order. You can fill in the remaining stages later. |
 
-各工程で `edit`（ゲームを編集）または `review`（独立レビュー）を選び、続けて今回の仕事を自由に書きます。**レビューは任意です。** 配置、実装、検証などの肩書で編集権限は決まりません。
+For each stage, choose `edit` to allow game changes or `review` for an independent review, then describe the task in your own words. **Reviews are optional.** The mode determines edit permissions. You can use any role description, such as level design, implementation, or testing.
 
-## 工程数と候補を選ぶ
+## Choose providers and stage count
 
-既定は3工程です。例えば1人に頼むときは `--stages 1`、4人に渡す場合は4つ以上の候補を用意して `--stages 4` を開始時に付けます。1つの名前は本作業に1回だけ使えます。計画担当とレビュー後の修正は工程数に含めません。以降の例は3工程です。
+The default is three stages. Use `--stages 1` for a single provider. For four stages, make at least four providers available and pass `--stages 4` when starting the job. You can use each name only once for the main stages. Planning and revisions after a review do not count toward this limit. The examples below use three stages.
 
-`--local-only` は分担案の候補と実行先を `ollama` と `openai-local` に限定します。候補が3名未満なら、その人数が既定の工程数です。ローカルサーバー側の外部転送や、別途指定した Git の `--push` までは止めません。プロファイルと編集範囲は開始時に確定します。新しい接続先を追加した場合は次のジョブから使えます。
+`--local-only` restricts both planning and execution to `ollama` and `openai-local` profiles. If fewer than three qualify, the default stage count matches the number available. A local server may still forward requests elsewhere, and an explicit Git `--push` still works. Carol fixes the profiles and edit scopes when a job starts. New profiles become available on the next job.
 
-> 進行中の 0.2・0.3 のジョブでは元の役割と順番を維持します。0.1 のジョブは 0.1 で完了するか、`./carol ai abandon` で再開を取りやめてから新しいジョブを始めてください。
+> Jobs already in progress from 0.2 or 0.3 keep their original roles and order. Finish a 0.1 job with 0.1, or use `./carol ai abandon` to stop resuming it before starting a new job.
 
-## 1. まず手動で 1 工程ずつ試す
+## 1. Assign one stage at a time
 
-初期コミットがある Git リポジトリを使い、ユーザー名とメールアドレスを設定します。`.gitignore` には `/.carol/` が必要です。`git status --short` が空であることを確認してください。以下のコマンドはすべて**元のプロジェクト直下**で実行します。
+Use a Git repository with an initial commit and a configured user name and email address. Include `/.carol/` in `.gitignore` and check that `git status --short` prints nothing. Run all Carol commands below from **the root of the original project**.
 
 <details>
-<summary>「carol new」で複製したゲームに初期コミットを作る</summary>
+<summary>Create the first commit in a game copied with carol new</summary>
 
-複製先のフォルダで実行します。すでに Git で管理しているプロジェクトはこの手順を省きます。
+Run these commands in the copy. Skip this step if the project is already under Git version control.
 
 ```sh
 git init -b main
@@ -35,146 +37,146 @@ git add .gitignore Makefile README.md src docs examples web tests
 git diff --cached --stat
 ```
 
-対象ファイルを確認し、秘密情報や公開できない素材が含まれていなければ、ローカルに記録します。
+Review the staged files for secrets or assets you cannot share. Once the files are ready, commit them locally.
 
 ```sh
 git commit -m 'Record the initial game'
 git status --short
 ```
 
-ローカルでの作業には GitHub への接続は不要です。`--push` を使う場合は、別途送信先の `origin` を設定します。
+You can work locally without a GitHub connection. Set up an `origin` remote separately if you want to use `--push`.
 
 </details>
 
 ```sh
-./carol ai run '月夜のステージで足場の端を見分けやすくする' --manual
+./carol ai run 'Make platform edges easier to see in the moonlit level' --manual
 ./carol ai status
 ```
 
-`phase` が `unassigned` なら、次の担当を待っています。まだ担当の作業フォルダはありません。`--live` で始めても担当の指定がなければ外部 AI は起動しません。
+When `phase` is `unassigned`, Carol is waiting for an assignment. There is no provider working directory yet. Even with `--live`, Carol waits until you choose a provider before calling a model.
 
 ```sh
-./carol ai assign claude edit '暗い背景でも見えるように足場の色を調整する'
+./carol ai assign claude edit 'Adjust platform colors so they stand out against the dark background'
 ./carol ai status
 ./carol ai prompt
 ```
 
-1. `status` の **`worktree`** を開きます。`checkout` は Carol がコミットを管理する場所です。そこは編集しません。
-2. 手作業では `prompt` の指示に従って `worktree` 内で編集します。直下の **`REPORT.md`** に変更点、実施したテスト、未確認事項を 16 KiB 以内で書きます。
-3. `./carol ai resume --manual` を実行すると、Carol が検証してコミットします。外部 AI は起動しません。
-4. 次の工程が `unassigned` になったら、結果に合わせて次の担当を指名します。
+1. Open the **`worktree`** path from `status`. Leave `checkout` alone. Carol uses it to manage commits.
+2. Follow the instructions from `prompt` and edit files in `worktree`. At its root, write **`REPORT.md`** with your changes, tests, and anything still unverified. Keep it within 16 KiB.
+3. Run `./carol ai resume --manual`. Carol validates and commits the work without calling an external AI.
+4. When the next stage becomes `unassigned`, choose the next provider based on what you learned.
 
-例えば、足場の色を実際のプレイで確認してから、必要な修正に取りかかる場合の続きです。
+For example, you can check the new colors in play and then make a further adjustment.
 
 ```sh
-./carol ai assign gemini review '走りながら次の足場を見分けられるか検証する'
+./carol ai assign gemini review 'Check whether you can spot the next platform while running'
 ./carol ai status
-# 新しい worktree の REPORT.md に検証結果を書く
+# Write the test results in REPORT.md in the new worktree.
 ./carol ai resume --manual
 
-./carol ai assign chatgpt edit '足場の端に輪郭を追加し、視認性を確認する'
+./carol ai assign chatgpt edit 'Outline the platform edges and check visibility'
 ./carol ai status
-# 新しい worktree で編集し、REPORT.md を書く
+# Edit the game and write REPORT.md in this new worktree.
 ./carol ai resume --manual
 ./carol ai status
 ```
 
-各工程の作業場所は毎回 `status` で確認します。手で編集する代わりに認証済みの外部 CLI で作業を開始するときは `./carol ai resume --live` を使います。
+Check `status` for the working directory at every stage. To have an authenticated external CLI perform the work, use `./carol ai resume --live`.
 
-### 考えが変わったら
+### Change an assignment
 
-`manual` または `failed` で停止中の作業は、`ai assign` で交代できます。例えば次の 2 行は、同じ工程を Claude から Gemini へ引き継ぐ例です。
+You can reassign a stage with `ai assign` while it is stopped in `manual` or `failed`. These two commands switch the same stage from Claude to Gemini.
 
 ```sh
-./carol ai assign claude edit '色を調整する'
-./carol ai assign gemini review 'まず色を変える前の画面を点検する'
+./carol ai assign claude edit 'Adjust the colors'
+./carol ai assign gemini review 'Inspect the screen before any color changes'
 ```
 
-交代すると新しい作業場所が用意され、元の未コミットの編集は別に保管されます。新担当は確定済みのゲームから開始します。後の工程に予定していた AI を先に指名すると、入れ替わった側の役割は未割り当てに戻ります。完了済みの担当は再指名できません。
+Carol prepares a fresh directory and keeps the previous uncommitted edits separately. The new provider starts from the committed game. Moving a provider up from a later stage leaves that later assignment open. A provider that has completed a stage cannot be assigned again.
 
-## 2. 最初の AI に分担案を頼む
+## 2. Ask a model to propose a plan
 
-以下は独立したジョブの例です。1 つのプロジェクトで同時に実行できるジョブは 1 件です。
+This example starts a separate job. Only one job can run at a time in each project. The `--live` command calls the selected model and may incur charges.
 
 ```sh
-./carol ai run '落下後も集めた結晶の数を保持する' --live --lead chatgpt --pause
+./carol ai run 'Keep collected crystals after a fall' --live --lead chatgpt --pause
 ./carol ai proposal
 ```
 
-ここでは ChatGPT が、依頼・共有メモ・ゲームを読んで `PLAN.txt` を作ります。ゲームの変更は受け付けません。この計画作業は 3 工程の外にあり、分担案を出した AI 自身も任意の順番で実作業を担当できます。
+Here, ChatGPT reads the task, shared notes, and game files and writes `PLAN.txt`. Carol rejects game changes during planning. Planning happens outside the three stages, so the lead can also take any position in the sequence.
 
 ```text
-gemini review 落下と復帰の手順を確認し、結晶数が変わる条件を報告する
-claude edit チェックポイント復帰時に結晶数を維持する
-chatgpt review 復帰と最初からの再プレイで挙動が異なることを確認する
+gemini review Check the fall and respawn sequence and report when the crystal count changes
+claude edit Preserve the crystal count when respawning at a checkpoint
+chatgpt review Verify that respawning and starting a new run behave differently
 ```
 
-`PLAN.txt` は **1 行に AI 名・モード・作業内容** を空白で区切り、同じ登録名を重複させず、1行から指定した工程数まで書きます。残りの工程は後で指名できます。手動で試すなら `--live` を `--manual` に替え、`planning` の `worktree` 直下に上の例を保存して `./carol ai resume --manual` を実行します。
+In `PLAN.txt`, write **one provider name, mode, and task per line**, separated by spaces. Use each name once. Include at least one line and at most as many lines as there are stages. You can assign the remaining stages later. To try this manually, use `--manual` in place of `--live`, save the example as `PLAN.txt` at the root of the `planning` stage's `worktree`, and run `./carol ai resume --manual`.
 
-`proposed` で停止したら、`./carol ai proposal` で分担案の内容を読みます。次のいずれかを選びます。
+When the job stops at `proposed`, read the plan with `./carol ai proposal` and choose one of the following.
 
-- **採用する**　`./carol ai approve` で先頭の作業場所を準備します。
-- **採用しない**　`./carol ai assign claude edit '復帰処理を直す'` のように指名すると案を破棄します。
+- **Accept the plan** with `./carol ai approve`. Carol prepares the first working directory.
+- **Discard the plan** by making an assignment such as `./carol ai assign claude edit 'Fix respawning'`.
 
-どちらも外部 AI は起動しません。`./carol ai prompt` で次の指示を確認し、`./carol ai resume --live` で起動するか、手作業で進めます。`--pause` を付けたため、次の担当が決まっていても工程の区切りで停止します。このとき `ai assign` で担当を見直せます。
+Both options leave you in control of when to call a model. Review the next instructions with `./carol ai prompt`, then use `./carol ai resume --live` or continue manually. Because this example uses `--pause`, Carol stops between stages even when the next provider is already scheduled. Use `ai assign` at that point to change the assignment.
 
-### 次の担当を決める前に動きを確かめる
+### Test the game before the next assignment
 
-Ember Vale のシーン調整なら、`--pause` で工程が止まったときに `./carol ai status` の `checkout` を確認します。下の例では `.carol/ai-1234` をその値に置き換えてください。
+For an Ember Vale scene change, check the `checkout` field in `./carol ai status` when `--pause` stops the job. Replace `.carol/ai-1234` in this command with that path.
 
 ```sh
 ./carol playtest checkpoint --scene .carol/ai-1234/web/scene.json --json
 ```
 
-Node.js 22 以降が必要です。終了コードは成功が 0、期待値との不一致が 1、入力エラーが 2 です。`--scene` で切り替わるのは JSON だけです。ゲームコードはコマンドを実行したプロジェクトのものを使い、描画とプラグインは省きます。[プレイテストの仕様](playtest.md) も確認してください。
+This test requires Node.js 22 or later. Exit codes are 0 for success, 1 for a mismatch with expected results, and 2 for input errors. `--scene` loads a different JSON file while using the game code from the project where you run the command. The test skips rendering and plugins. See [playtesting between stages](playtest.md#between-stages).
 
-## 3. 事前に手順を組む
+## 3. Schedule stages in advance
 
-`--step` を書いた順に進みます。`ai role` は繰り返し使いたい指示を保存する任意の設定です。`--step` や `ai assign` で役割を `@saved` と指定したときに使います。
+Carol works through `--step` options in the order you give them. Optionally, save instructions you want to reuse with `ai role`. Specify `@saved` as the role in `--step` or `ai assign` to use them.
 
 ```sh
-./carol ai role gemini '操作と当たり判定を実装する'
-./carol ai run '着地した足場を短時間だけ光らせる' --manual \
-  --step chatgpt edit '足場の配置を調整する' \
+./carol ai role gemini 'Implement controls and collision detection'
+./carol ai run 'Make a platform glow briefly when the player lands on it' --manual \
+  --step chatgpt edit 'Adjust the platform layout' \
   --step gemini edit @saved \
-  --step claude review 'ジャンプ直後と着地直後の見え方を検証する'
+  --step claude review 'Check the visuals just after jumping and landing'
 ```
 
-`--lead` と `--step` は併用しません。`--manual` を `--live` に替えると外部 CLI に渡します。事前に認証を済ませ、信頼できるプロジェクトで使ってください。`./carol doctor` で実行ファイルの場所を確認できます。
+Choose either `--lead` or `--step`. Switching this example from `--manual` to `--live` hands the work to the external CLIs. Sign in first and use only projects you trust. Run `./carol doctor` to locate the executables.
 
-| AI 名 | 使用する CLI |
+| Provider name | CLI |
 | --- | --- |
-| `gemini` | Antigravity CLI の `agy` で Gemini を選択。従来の Gemini CLI は `export CAROL_GEMINI_CLI=gemini` で選択 |
-| `chatgpt` | OpenAI の Codex CLI |
+| `gemini` | Gemini via Antigravity CLI (`agy`). To use Gemini CLI directly, run `export CAROL_GEMINI_CLI=gemini`. |
+| `chatgpt` | OpenAI Codex CLI |
 | `claude` | Claude Code |
 
-- **`--live`** ではコードと指示が外部サービスに送られることがあります。計画、修正、再試行も利用枠の消費や課金につながります。
-- **`--revise`** を開始時に追加すると、各 `review` の初回報告を保存した後で、同じ AI が別の作業場所で修正できます。計画・修正があっても完了時のコミット数は指定した工程数です。
-- **`--push`** は各工程の変更と報告、親コミットを `origin` の専用ブランチに送ります。リモートのコミット ID が一致すると次へ進みます。公開リポジトリなら報告も公開されます。[ゲームの配信](publish.md) は別の操作です。
-- **再開時** は `--manual` か `--live` を選びます。開始時に `--push` を付けた場合だけ毎回の `resume` にも付けます。他の開始オプションは再指定しません。
+- **`--live`** may send code and instructions to external services. Planning, revisions, and retries can all consume quota or incur charges.
+- **`--revise`** at startup lets each reviewer make changes in a separate working directory after Carol saves the initial review. At completion, the number of commits still matches the stage count, including jobs with planning or revisions.
+- **`--push`** sends the changes, reports, and parent commits for each stage to a dedicated branch on `origin`. Carol checks that the remote commit ID matches before continuing. Reports in a public repository are public too. [Publishing the game](publish.md) is a separate operation.
+- **When resuming**, choose `--manual` or `--live`. Include `--push` on every `resume` if you started with it. Otherwise omit it. Leave out the other startup options.
 
-## 4. 指示と編集範囲を確かめる
+## 4. Preview prompts and limit edits
 
 ```sh
-./carol ai memory set rules 'タッチだけでもクリアできること'
-./carol ai memory add failure gemini '以前、復帰時に取得済みの結晶が再出現した'
+./carol ai memory set rules 'Players must be able to finish using touch controls alone'
+./carol ai memory add failure gemini 'Collected crystals used to reappear on respawn'
 ./carol ai scope gemini web/game.js web/modules/
-./carol ai plan '結晶の取得処理を調整する'
-./carol ai project gemini '結晶の取得処理を調整する'
-./carol ai project gemini '結晶の取得処理を調整する' --review
+./carol ai plan 'Adjust crystal collection'
+./carol ai project gemini 'Adjust crystal collection'
+./carol ai project gemini 'Adjust crystal collection' --review
 ```
 
-`plan`、`project`、実行モードを省いた `run` は外部に送信しません。`project` の 2 つの例を比べると、独立レビューで `failure` と `decision` が除かれることを確認できます。前の担当の判断を伏せる場合、共通の依頼や役割にもその判断を書かないでください。
+`plan`, `project`, and `run` without an execution mode keep the preview local. Compare the two `project` commands to see how an independent review omits `failure` and `decision` notes. To keep a previous provider's conclusions out of the review, leave them out of the shared task and role instructions too.
 
-メモと編集範囲はジョブ開始時に固定されます。`scope` は AI ごとに設定し、ファイル名は完全一致、末尾が `/` のフォルダは配下が対象です。上の例では Gemini の編集は `web/game.js` と `web/modules/` に限定されます。初回の独立レビューは編集範囲にかかわらずゲームを変更できません。`./carol ai scope gemini --reset` で次のジョブから既定の `web/` と `extensions/` に戻ります。
+Carol takes a snapshot of notes and edit scopes when a job starts. Configure `scope` per provider. A file path matches exactly, and a directory ending in `/` includes its contents. The example limits Gemini's edits to `web/game.js` and `web/modules/`. The initial independent review is read-only regardless of scope. To restore the default `web/` and `extensions/` scope for future jobs, run `./carol ai scope gemini --reset`.
 
-IDE の **AI Pipeline** でも役割と範囲を確認できます。役割に秘密情報を含めないでください。[担当別のメモと履歴](memory.md) も参照してください。
+You can also inspect roles and scopes in the editor's **AI Pipeline** panel. Keep secrets out of role instructions. See [provider notes and history](memory.md).
 
-## 5. 履歴が必要になったとき
+## 5. Handle a request for history
 
-コーディング CLI や手動の担当は初回に、作業フォルダ直下の `REQUEST.txt` に必要な情報と理由を 4 KiB 以内で記して、1 回だけ履歴を要請できます。`edit` ではこの時点で `REPORT.md` を後回しにできます。**`review` では要請と一緒に独立レビューの `REPORT.md` を提出します。** Carol はこの時点のレビューを保存します。
+A coding CLI or a person working manually can request history once during the initial pass of a stage. At the root of the working directory, write `REQUEST.txt` explaining what you need and why, in up to 4 KiB. An `edit` stage can defer `REPORT.md` until after the response. **A `review` stage must submit its independent `REPORT.md` alongside the request.** Carol saves that review before sharing any history.
 
-`phase` が `waiting` になったら、開発者が要請と渡す候補の報告を確認します。`1234` は `status` の `id` に置き換えてください。
+When `phase` becomes `waiting`, read the request and inspect any report you might share. Replace `1234` with the `id` from `status`.
 
 ```sh
 ./carol ai status
@@ -183,55 +185,55 @@ IDE の **AI Pipeline** でも役割と範囲を確認できます。役割に�
 ./carol ai history 1234 gemini.md
 ```
 
-次のいずれか **1 つ** を実行します。
+Choose **one** response.
 
-| 選択 | コマンド |
-|---|---|
-| 今回の Gemini の報告だけ渡す | `./carol ai provide current gemini.md` |
-| 過去のジョブ 1234 の ChatGPT の報告だけ渡す | `./carol ai provide 1234 chatgpt.md` |
-| 履歴を渡さずに続ける | `./carol ai deny` |
+| Choice | Command |
+| --- | --- |
+| Share only Gemini's report from this job | `./carol ai provide current gemini.md` |
+| Share only ChatGPT's report from an earlier job, 1234 | `./carol ai provide 1234 chatgpt.md` |
+| Continue without sharing a report | `./carol ai deny` |
 
-指定できる報告は保存済みの `gemini.md`、`chatgpt.md`、`claude.md` のような担当名の報告と、`gemini-review.md` などの初回レビューです。HTTP 経由のモデルは自ら履歴を要求できません。`provide` と `deny` では AI を起動しません。`./carol ai prompt` で内容を確認したら、自動なら `./carol ai resume --live`、手動なら現在の `worktree` で作業と報告を終えて `./carol ai resume --manual` を実行します。`--push` の設定は開始時と合わせます。`--revise` は再指定しません。
+You can share a saved provider report such as `gemini.md`, `chatgpt.md`, or `claude.md`, or an initial review such as `gemini-review.md`. Models connected over HTTP cannot request history themselves. Neither `provide` nor `deny` calls a model. Check `./carol ai prompt` and resume with `./carol ai resume --live`, or finish the manual work and report in the current `worktree` and run `./carol ai resume --manual`. Match the original `--push` setting and omit `--revise` when resuming.
 
-レビュー担当が要請した場合は、別の作業フォルダで自分の初回報告と開発者の回答を受け取ります。開始時に `--revise` を指定しなければ、引き続きゲームの変更はできず、`decision` と `failure` のメモも省いたままです。
+When a reviewer requests history, Carol gives the reviewer a separate directory with the initial review and your response. Unless you enabled `--revise` at startup, the game stays read-only and Carol continues to omit `decision` and `failure` notes.
 
-## 6. 保存先と停止時の対応
+## 6. Find job files and resume work
 
-| 場所 | 内容 |
-|---|---|
-| `.carol/views-1234/` | 各担当の作業フォルダ。Git 管理下の `web/` と `extensions/` から作成。各フォルダには開始時点のスナップショットを示す 1 コミットだけがあり、リモート設定はありません |
-| `.carol/ai-1234` | Carol が変更と報告を Git に記録する作業ツリー |
-| `.carol/history/1234/` | ローカルの依頼、担当別の指示、報告、要請、状態やエラーの記録。外部 CLI との会話全文は収録しません |
-| `handoff/1234/` | 専用ブランチ上に置く登録名ごとの報告（例 `local-fox.md`）。レビューの追加工程がある場合は `AI名-review.md` に初回報告を残します |
+| Location | Contents |
+| --- | --- |
+| `.carol/views-1234/` | Provider working directories built from tracked files in `web/` and `extensions/`. Each starts with a single snapshot commit and no remote. |
+| `.carol/ai-1234` | Git working tree where Carol commits changes and reports. |
+| `.carol/history/1234/` | Local records of the task, provider prompts, reports, requests, job state, and errors. Carol does not record full conversations with external CLIs. |
+| `handoff/1234/` | Reports on the job branch, named after each provider (for example, `local-fox.md`). If a review has a follow-up, `NAME-review.md` holds the initial report. |
 
-`./carol ai history` でジョブの一覧、`./carol ai history 1234` でそのジョブの記録名、末尾にファイル名を付けると内容を読めます。`.carol/` 内のローカル記録そのものはコミットしません。報告は Git に残るため、公開したくない情報を含めないでください。
+Run `./carol ai history` to list jobs or `./carol ai history 1234` to list records for that job. Append a filename to read a record. Carol keeps the local records in `.carol/` out of commits. Reports remain in Git history, so leave out anything you want to keep private.
 
-**担当別フォルダは OS のサンドボックスではありません。** 外部 CLI の権限によってはフォルダ外へのアクセスも可能です。事前に CLI の権限と送信内容を確認してください。Carol は範囲外の変更、シンボリックリンク、一部の秘密鍵のファイル名、空の報告、無効なシーン、`git diff --cached --check` のエラーなどで停止します。ファイルの内容に秘密情報がないことまでは保証しません。
+**Provider directories offer no OS-level sandboxing.** Depending on its permissions, an external CLI may access files outside its directory. Check its permissions and the data it sends before running it. Carol stops on out-of-scope edits, symbolic links, some private key filenames, empty reports, invalid scenes, and errors from `git diff --cached --check`. These checks cannot rule out secrets in file contents.
 
-`./carol ai status` は `id`、`branch`、`worktree`、`checkout`、`phase`、最新の `head` と各工程の状態を JSON で返します。`stages` は工程数、`steps` は各工程、`alternatives` は指定工程数に収まらない追加の候補です。
+`./carol ai status` returns JSON with `id`, `branch`, `worktree`, `checkout`, `phase`, the latest `head`, and the status of each stage. `stages` is the stage count, `steps` describes the individual stages, and `alternatives` lists candidates beyond the selected stage count.
 
-- `failed` なら、エラーと作業フォルダに残った変更を確認します。`resume --live` は失敗した担当から再実行し、`resume --manual` は手で直した変更を検証して次の工程で停止します。
-- `pushing` で止まった場合、認証や GitHub の権限を確認します。再開時は同じコミットの push と照合からやり直します。
-- `ai abandon` は停止中のジョブの再開を取りやめます。作業ツリー、ブランチ、既に push した変更は残ります。
-- ジョブの状態はローカルの `.carol/ai-job` にあります。別の PC での自動再開や GitHub Actions 上の常駐実行には対応していません。
+- At `failed`, inspect the error and any remaining changes in the working directory. `resume --live` retries the failed provider. `resume --manual` validates your manual fixes and stops at the next stage.
+- At `pushing`, check authentication and GitHub permissions. Resuming retries the push and verification of the same commit.
+- `ai abandon` ends a paused job. It leaves the working tree, branch, and previously pushed changes in place.
+- Carol stores job state locally in `.carol/ai-job`. It cannot automatically resume on another computer or run as a persistent service in GitHub Actions.
 
-## 7. 差分を確認して取り込む
+## 7. Review and merge the changes
 
-完了時は `phase` が `done` です。元のブランチの内容は変わりません。次の例では `1234` を `ai status` の ID、`~3` の 3 を完了した工程数に置き換えます。
+When `phase` is `done`, the job is complete and the original branch is unchanged. Replace `1234` with the ID from `ai status` and the 3 in `~3` with the number of completed stages.
 
 ```sh
 git diff carol/ai-1234~3..carol/ai-1234
-# GitHub へ送信済みの場合は、任意でプルリクエストを作成
+# Optionally open a pull request if you pushed the branch to GitHub.
 gh pr create --head carol/ai-1234 --fill
 ```
 
-差分確認とプレイテストの後、GitHub でマージするか、元のブランチで `git merge --ff-only carol/ai-1234` を使います。専用作業ツリーが不要になったら `git worktree remove .carol/ai-1234` で片付けられます。担当別の作業フォルダとローカル履歴は別に残ります。
+After reviewing the diff and playtesting, merge on GitHub or run `git merge --ff-only carol/ai-1234` on the original branch. When you no longer need the dedicated working tree, remove it with `git worktree remove .carol/ai-1234`. Provider directories and local history remain separate.
 
-## 自動テストと仕様
+## Tests and references
 
-`bash tests/pipeline.sh ./carol` は一時リポジトリ、ローカルの bare リモート、モック CLI を使います。実際の AI サービスへの送信はありません。各社のオプションやログイン手順は各 CLI のバージョンでも確認してください。
+`bash tests/pipeline.sh ./carol` uses temporary repositories, a local bare remote, and mock CLIs. It runs without sending data to AI services. Check the available options and sign-in instructions for your installed CLI versions.
 
-- [Gemini CLI のヘッドレス実行](https://geminicli.com/docs/cli/headless/)
-- [Antigravity CLI のヘッドレス実行](https://antigravity.google/docs/cli/headless/)
-- [Codex CLI](https://developers.openai.com/codex/cli/) と `codex exec --help`
-- [Claude Code CLI リファレンス](https://code.claude.com/docs/en/cli-reference)
+- [Gemini CLI headless mode](https://geminicli.com/docs/cli/headless/)
+- [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless/)
+- [Codex CLI](https://developers.openai.com/codex/cli/) and `codex exec --help`
+- [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)

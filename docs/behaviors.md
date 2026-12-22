@@ -1,8 +1,10 @@
-# オブジェクトに振る舞いを書く
+# Object behaviors
 
-[マニュアル](README.md) · [Inspector で追加する](editor.md#ランタンをジャンプ台にする) · [シーンの CLI](cli.md#シーン)
+**English** · [日本語](ja/behaviors.md)
 
-「ランタンに触れると、キツネのジャンプが高くなる」という仕掛けを作ってみましょう。付属ゲームの `web/scene.json` でランタン `camp` を見れば、発火するイベント、対象、変更がその場で読めます。
+[Manual](README.md) · [Add an action in the Inspector](editor.md#boost-jumps-at-the-lantern) · [Scene commands](cli.md#scene)
+
+Make the fox jump higher after touching the lantern. In `web/scene.json`, the lantern's `camp` object holds the event that triggers the behavior, the objects it affects, and the changes it makes.
 
 ```json
 {
@@ -18,11 +20,11 @@
 }
 ```
 
-最初の2行は必ず実行し、最後の音は結晶を4個以上持っている場合にだけ鳴ります。標準のシーンにはランタンの青い光と条件付きの音、最初の結晶のピンクの光が設定されています。
+When the lantern activates, the first two actions always run. The tone plays only if the player has collected at least four crystals. The original scene gives the lantern a blue burst and a conditional tone, and the first crystal a pink burst.
 
-## 手元で試す
+## Try the lantern
 
-[Inspector](editor.md) か、次のコマンドで設定できます。`scene on` はそのイベントのアクション一覧を置き換えます。`scene off` は一覧を削除します。どちらもシーンファイルに直接保存します。
+Use the [Inspector](editor.md) or the commands below. `scene on` replaces the entire action list for the specified event. `scene off` removes the list. Both commands save directly to the scene file.
 
 ```sh
 ./carol scene get camp
@@ -31,72 +33,72 @@
 ./carol serve
 ```
 
-ブラウザーの **Play** でランタンまで進み、通過前後でジャンプの高さを比べます。ゲームの進行中に **Workspace** で `game inspect.` を実行すると、`player.jump` を数値でも確認できます。ターミナルで Ctrl+C を押してサーバーを終了します。
+Click **Play** in the browser and compare your jumps before and after reaching the lantern. During play, run `game inspect.` in **Workspace** to see the value of `player.jump`. Press Ctrl+C in the terminal to stop the server.
 
 ```sh
-# 追加の振る舞いを取り除く
+# Remove the lantern behavior
 ./carol scene off camp activate
-# 付属シーンの元の演出に戻す
+# Restore the effects from the original scene
 ./carol scene on camp activate '[{"burst":"#74c5ff"},{"tone":990,"minScore":4}]'
 ```
 
-### スイッチで門を出現させる
+### Reveal the gate with a crystal
 
-門を最初は無効にし、最後の結晶 `shard8` に触れたら出現させます。`scene patch` で2つのオブジェクトを一緒に変更します。
+Start with the gate disabled and make it appear when the player picks up the last crystal on the map, `shard8`. Use `scene patch` to update both objects together.
 
 ```sh
 ./carol scene patch '[{"id":"gate","enabled":false},{"id":"shard8","on":{"collect":[{"target":"gate","enabled":true},{"target":"gate","burst":"#ffe278"}]}}]'
 ./carol playtest win
 ```
 
-門が出る条件は `shard8` そのものの取得です。順番に関係なく8個すべてを条件にするには、**各結晶** の `collect` に `{"target":"gate","enabled":true,"minScore":8}` を加えます。条件はイベント発生時にだけ判定します。
+This rule checks whether the player collected `shard8`. To require all eight crystals in any order, use `{"target":"gate","enabled":true,"minScore":8}` in the `collect` list of **every crystal** in place of the unconditional gate action. Carol checks the score only when an event fires.
 
-標準の遊び方に戻すには次を実行します。
+Run these commands to restore the original gameplay.
 
 ```sh
 ./carol scene set gate enabled true
 ./carol scene off shard8 collect
 ```
 
-## 変更前に差分を確かめる
+## Preview a patch
 
-次のプレビューは、保存した場合のシーン全体を標準出力へ返します。ディスクの内容は変わりません。確認してから `--dry-run` を外します。
+This preview prints the entire scene as it would look after saving. It leaves the file on disk unchanged. Remove `--dry-run` when you're ready to save.
 
 ```sh
 ./carol scene patch '[{"id":"fox","speed":195},{"id":"camp","x":565}]' --dry-run
 ```
 
-差分は既存の ID を持つオブジェクトの配列です。1つの ID は1回だけ書きます。対象は `name`、`x`、`y`、`w`、`h`、`on`、プレイヤー以外の `enabled`、プレイヤーの `speed` と `jump` です。指定しなかった項目は残ります。`on` はオブジェクト単位で置き換え、`"on":{}` で仕掛けを空にできます。ID や種類の変更には使えません。
+A patch is an array of changes to existing objects. Each ID may appear once. You can change `name`, `x`, `y`, `w`, `h`, `on`, the player's `speed` and `jump`, and `enabled` on any object except the player. Omitted fields keep their values. Supplying `on` replaces that object's entire set of behaviors. Use `"on":{}` to clear it. IDs and types cannot change in a patch.
 
-存在しない対象、範囲外の値、不正なイベントが1件でもあれば、変更全体を取り消します。同じ差分形式を Inspector のプロパティ保存と [HTTP モデル](providers.md) でも使います。モデルの応答に実行コマンドを書く欄はありません。
+Carol rejects the entire patch if any target is missing, any value is out of range, or any event is invalid. The Inspector uses this format for property edits, as do [models connected over HTTP](providers.md). Model responses have no field for executable commands.
 
-## どの瞬間に動くか
+## Events
 
-| 種類 | イベント | タイミング |
+| Object type | Event | When it fires |
 | --- | --- | --- |
-| `shard` | `collect` | 結晶が取得済みになり、1点を加算した直後 |
-| `checkpoint` | `activate` | 新しい復帰地点を記録した直後。同じ地点に居続けても繰り返さない |
-| `platform` | `land` | 空中から足場に着地したとき。開始直後の初接地も含む |
-| `spikes` | `hit` | トゲに触れて復帰する直前 |
-| `player` | `respawn` | 落下やトゲで復帰し、位置と速度をリセットした直後 |
-| `goal` | `enter` | 門に入ってクリア状態になったとき |
+| `shard` | `collect` | Just after Carol marks the crystal as collected and adds one point |
+| `checkpoint` | `activate` | Just after saving a new respawn point. Staying at the same checkpoint does not trigger it again |
+| `platform` | `land` | When the player lands from the air, including first contact with the ground at the start of play |
+| `spikes` | `hit` | When the player touches spikes, just before respawning |
+| `player` | `respawn` | Just after Carol resets the player's position and velocity following a fall or contact with spikes |
+| `goal` | `enter` | When the player enters the gate and wins |
 
-## 何を変更できるか
+## Actions
 
-1つのイベントにつき1～8個のアクションを上から順に実行します。各アクションに次のいずれか1つを指定します。追加できる共通項目は `target`（既存の ID、省略時は自分自身）と `minScore`（0～2000の整数、省略時は0）です。
+An event runs 1–8 actions in order. Each action has exactly one effect from the table. Two optional fields apply to all effects. `target` is an existing ID and defaults to the object that triggered the event. `minScore` is an integer from 0 to 2,000 and defaults to 0.
 
-| アクション | 値 | 適用先と効果 |
+| Effect | Value | Target and result |
 | --- | --- | --- |
-| `burst` | `"#RRGGBB"` | 対象の中心に指定色の粒子を出す |
-| `tone` | 80～2000 Hz | 短い音を鳴らす。位置による音量の変化はない |
-| `enabled` | `true` / `false` | プレイヤー以外。表示と当たり判定を一緒に切り替える |
-| `speed` | 1～3000 px/s | プレイヤーの移動速度 |
-| `jump` | 1～3000 px/s | プレイヤーのジャンプ初速 |
+| `burst` | `"#RRGGBB"` | Emit particles of the given color at the target's center |
+| `tone` | 80–2,000 Hz | Play a short tone. Position does not affect volume |
+| `enabled` | `true` or `false` | Toggle visibility and collisions together on any object except the player |
+| `speed` | 1–3,000 px/s | Set the player's running speed |
+| `jump` | 1–3,000 px/s | Set the player's initial jump speed |
 
-プレイヤー以外のオブジェクトには初期状態の `enabled` も書けます。省略時は有効です。無効な結晶も総数には数えます。取得済みの結晶を再び有効にしても再取得はできません。無効な足場はすり抜けるので、復帰地点の真下にある足場を消す場合は注意してください。
+Any object except the player can also have an initial `enabled` value. The default is `true`. Disabled crystals still count toward the total. Re-enabling a collected crystal does not let the player collect it again. The player falls through disabled platforms, so take care when disabling the ground beneath a checkpoint.
 
-変更はプレイ中の状態に限られ、復帰しても残ります。最初から遊び直すと、シーンの初期値に戻ります。アクションは JavaScript、任意の式、外部コマンドを実行しません。入力や物理計算を自由に変えたい場合は [ランタイム](runtime.md) と [拡張](extensions.md) を参照してください。
+Changes last for the current play session and survive respawns. Restarting the game restores the scene's initial values. Actions cannot run JavaScript, arbitrary expressions, or external commands. To customize input or physics, see the [runtime](runtime.md) and [extensions](extensions.md).
 
-## 設計の参考
+## Design references
 
-htmx の [Locality of Behaviour](https://htmx.org/essays/locality-of-behaviour/)、[hx-trigger](https://htmx.org/attributes/hx-trigger/)、[hx-target](https://htmx.org/attributes/hx-target/) を参考に、発火条件と対象をオブジェクトの近くに置きました。Carol の `on` は独自の JSON 記法です。イベントの処理はゲーム内で完結し、htmx の導入やプレイ中の HTTP リクエストを必要としません。
+The htmx essay [Locality of Behaviour](https://htmx.org/essays/locality-of-behaviour/) and its [hx-trigger](https://htmx.org/attributes/hx-trigger/) and [hx-target](https://htmx.org/attributes/hx-target/) attributes inspired the decision to keep triggers and targets close to the object. Carol uses its own JSON syntax for `on`. The game handles events locally, with no htmx dependency or HTTP requests for these actions.

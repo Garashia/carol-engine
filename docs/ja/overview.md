@@ -1,0 +1,53 @@
+# Carol Engine 日本語版
+
+[English](../../README.md) · **日本語**
+
+[マニュアル](README.md) · [はじめてのゲーム編集](getting-started.md) · [CLI リファレンス](cli.md) · [日本語 Wiki](https://github.com/Garashia/carol-engine/wiki/Japanese)
+
+**Carol 0.4.0** は、ブラウザで横スクロールゲームを作れる Canvas 2D エンジンです。C++17 のコマンドラインツールと Smalltalk 風のエディターで、同じ [シーンファイル](../../web/scene.json) を編集できます。
+
+![Ember Vale のゲーム画面。夕暮れの森を白いキツネが走る](../ember-vale.png)
+
+## サンプルを起動する
+
+Linux、macOS、Windows の WSL2 で Git、C++17 対応コンパイラ、GNU Make を用意します。編集とプレイに AI アカウントや npm は不要です。
+
+```sh
+git clone https://github.com/Garashia/carol-engine.git
+cd carol-engine
+make -j4
+./carol check
+./carol serve
+```
+
+`Project OK` が出てサーバーが起動したら、[エディター](http://127.0.0.1:4173/) を開いて **Play** を押します。**← →** で走り、**Space** で穴を飛び越え、右端の門を目指しましょう。**Esc** で編集に戻り、ターミナルの **Ctrl+C** で終了します。
+
+## 仕掛けをひとつ作る
+
+ランタンを通ると、キツネのジャンプが高くなるようにしてみましょう。**Scene** で `camp` を検索し、**Waystone** を選びます。**Inspector → On activate → ＋ Add action** で **Jump · #fox** を選び、もう一度 **Play** を押します。
+
+「いつ、何を、どう変えるか」はランタン自身に記録できます。次はジャンプだけを設定した場合の抜粋です。
+
+```json
+{
+  "on": {
+    "activate": [
+      { "target": "fox", "jump": 460 }
+    ]
+  }
+}
+```
+
+[既存の演出を残して保存する](editor.md#ランタンをジャンプ台にする) · [コマンドで仕掛けを作る](behaviors.md) · [設計の考え方](design.md)
+
+## 目的から探す
+
+| やりたいこと | 読むページ |
+| --- | --- |
+| 自分のステージを作る | [複製から単体 HTML まで](getting-started.md) · [エディター操作](editor.md) |
+| ゲームの動きを書く | [Canvas 2D API](runtime.md) · [C++、Rust、Lua、Python、Go](extensions.md) |
+| AI に作業を引き継ぐ | [ローカル LLM とクラウド API](providers.md) · [担当と順番を決める](pipeline.md) · [渡す履歴を選ぶ](memory.md) |
+| 動作を確かめて配る | [自動プレイ](playtest.md) · [GitHub Pages で公開](publish.md) |
+| Carol 本体を改良する | [コードの場所・テスト・変更の提案](CONTRIBUTING.md) · [Issues](https://github.com/Garashia/carol-engine/issues) |
+
+AI の担当は毎回自由に選べます。`./carol ai plan '最初の足場を広くする'` で、モデルを呼び出さずに計画を確認できます。

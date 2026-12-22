@@ -1,46 +1,50 @@
-# Carol Engine の改善に参加する
+# Contributing to Carol Engine
 
-[プロジェクト概要](../README.md) · [ドキュメント一覧](README.md) · [Issues](https://github.com/Garashia/carol-engine/issues)
+**English** · [日本語](ja/CONTRIBUTING.md)
 
-## 説明を直す
+[Project overview](../README.md) · [Manual](README.md) · [Issues](https://github.com/Garashia/carol-engine/issues)
 
-誤字やリンク切れは、GitHub で該当の Markdown ファイルを開き、鉛筆アイコンから編集できます。**Preview** で表示を確認し、変更を自分のブランチに保存して、[プルリクエスト](https://github.com/Garashia/carol-engine/compare)を作成します。操作例の修正なら、試したコマンドと実際の出力も添えると、同じ手順を追えます。
+## Fix the documentation
 
-## 不具合を報告する
+To fix a typo or a broken link, open the Markdown file on GitHub and select the pencil icon. Check **Preview**, commit the change on your own branch, and [open a pull request](https://github.com/Garashia/carol-engine/compare). If you corrected an example, include the command you ran and the output you saw so others can reproduce it.
 
-[既存の報告](https://github.com/Garashia/carol-engine/issues)を検索し、同じ現象が見つからなければ、次の情報をまとめて [Issue を作成](https://github.com/Garashia/carol-engine/issues/new)できます。
+English pages live in `docs/` and their Japanese counterparts in `docs/ja/`. The project [README](../README.md) pairs with `docs/ja/overview.md`. When you change a command or a heading, check both versions, especially links to individual sections. The language link at the top should take readers to the same topic.
 
-- `./carol --version` の結果、OS、画面の問題ならブラウザ名とバージョン
-- 付属の Ember Vale から再現する最短の手順。独自のシーンが必要なら、問題が起きる最小限の変更
-- 期待した結果と実際の結果、関連するエラーの抜粋
+## Report a bug
 
-Issue とプルリクエストは公開されます。ログや画像に API キー、非公開のコード、個人情報が含まれていないか確認してください。`.env` や、指示・作業履歴を含む `.carol/` は添付しないでください。
+[Search existing issues](https://github.com/Garashia/carol-engine/issues) first. If you can't find a matching report, [open an issue](https://github.com/Garashia/carol-engine/issues/new) and include the following details.
 
-## 変更箇所からテストを選ぶ
+- The output of `./carol --version`, your operating system, and your browser name and version for display issues.
+- The shortest steps to reproduce the problem in the bundled Ember Vale game. If you need a custom scene, include the smallest change that triggers the problem.
+- What you expected, what happened, and the relevant lines from any error messages.
 
-プロジェクト直下で `make check` を実行すると、C++ の CLI をビルドし、シーンと参照ファイルを検査します。成功すると `Project OK` と表示されます。
+Issues and pull requests are public. Check logs and screenshots for API keys, private code, and personal information before posting. Keep `.env` and the `.carol/` directory private. The latter contains prompts and job history.
 
-| 変更する機能 | 実装を読む | 確認するコマンド |
+## Choose tests for your change
+
+Run `make check` from the project root to build the C++ CLI and validate the scene and referenced files. Look for `Project OK`.
+
+| Area | Source | How to check |
 | --- | --- | --- |
-| CLI・シーンの保存 | [コマンド](../src/main.cpp)・[検証](../src/scene.cpp)・[サーバー](../src/server.cpp) | `python3 tests/core.py ./carol` |
-| エディター | [画面](../web/index.html)・[操作](../web/editor.js) | `./carol serve` で[編集と保存](editor.md)を試し、再読み込みして確認 |
-| 物理・ゲーム進行 | [エンジン](../web/engine.js)・[Ember Vale](../web/game.js) | `node tests/runtime.mjs` と `./carol playtest` |
-| イベントと効果 | [シーン検証](../src/scene.cpp)・[ブラウザ側の検証](../web/engine.js) | `node tests/behaviors.mjs` と `python3 tests/core.py ./carol` |
-| AI の分担・履歴 | [工程](../src/pipeline.cpp)・[履歴](../src/memory.cpp) | `bash tests/pipeline.sh ./carol` と `bash tests/memory.sh ./carol` |
-| モデルとの通信・編集 | [通信](../src/llm.cpp)・[シーン編集](../src/scene_model.cpp) | `python3 tests/llm_transport.py ./carol` と `python3 tests/scene_model.py ./carol` |
-| ゲーム拡張 | [CLI](../src/extensions.cpp)・[読み込み](../web/extensions.js) | `bash tests/extensions.sh ./carol` |
-| GitHub Pages への公開 | [ビルド](../src/project.cpp)・[公開](../src/publish.cpp) | `bash tests/publish.sh ./carol` |
+| CLI and scene saving | [Commands](../src/main.cpp) · [Validation](../src/scene.cpp) · [Server](../src/server.cpp) | `python3 tests/core.py ./carol` |
+| Editor | [Interface](../web/index.html) · [Controls](../web/editor.js) | Run `./carol serve`, [edit and save](editor.md), then reload to verify your changes |
+| Physics and gameplay | [Engine](../web/engine.js) · [Ember Vale](../web/game.js) | `node tests/runtime.mjs` and `./carol playtest` |
+| Events and effects | [Scene validation](../src/scene.cpp) · [Browser validation](../web/engine.js) | `node tests/behaviors.mjs` and `python3 tests/core.py ./carol` |
+| AI assignments and history | [Stages](../src/pipeline.cpp) · [Memory](../src/memory.cpp) | `bash tests/pipeline.sh ./carol` and `bash tests/memory.sh ./carol` |
+| Model connections and edits | [Transport](../src/llm.cpp) · [Scene edits](../src/scene_model.cpp) | `python3 tests/llm_transport.py ./carol` and `python3 tests/scene_model.py ./carol` |
+| Game extensions | [CLI](../src/extensions.cpp) · [Loader](../web/extensions.js) | `bash tests/extensions.sh ./carol` |
+| Publishing to GitHub Pages | [Build](../src/project.cpp) · [Publish](../src/publish.cpp) | `bash tests/publish.sh ./carol` |
 
-独自のシーンでは `./carol check` で形式と参照ファイルを検査し、実際にプレイしてクリアできるか確かめます。[自動プレイ](playtest.md)の操作と合格条件は付属ステージ専用です。
+For a custom scene, run `./carol check` to validate the format and referenced files, then play through the level to see if you can finish it. The [automated playtests](playtest.md) use inputs and expected results specific to the bundled level.
 
-## 回帰テストをまとめて実行する
+## Run the regression suite
 
-付属シーンを使い、C++17 対応コンパイラ、GNU Make、Git 2.28 以降、Bash、Python 3.9 以降、Node.js 22 以降を用意します。
+Use the bundled scene. You'll need a C++17 compiler, GNU Make, Git 2.28 or later, Bash, Python 3.9 or later, and Node.js 22 or later.
 
 ```sh
 make test
 ```
 
-[Makefile](../Makefile) のテストは、一時的なローカル Git リポジトリと模擬 CLI、HTTP の模擬応答を使います。curl があれば、ループバックのテストサーバーへの接続も検証します。実際の AI の呼び出しや GitHub での公開は行いません。
+The tests in the [Makefile](../Makefile) use temporary local Git repositories, mock CLIs, and simulated HTTP responses. If curl is available, they also connect to a test server on the loopback interface. They run without calling AI services or publishing to GitHub.
 
-Go、C++ から WebAssembly への変換、Rust から WebAssembly への変換は、それぞれに必要な[ツールチェーン](extensions.md)がなければ該当するテストをスキップします。プルリクエストには変更の目的、確認した手順と結果、スキップした項目を添えると、レビュー時に検証の範囲が分かります。
+The suite skips Go, C++ to WebAssembly, and Rust to WebAssembly tests individually when the corresponding [toolchain](extensions.md) is missing. In your pull request, explain the purpose of your change, how you tested it, what passed, and what you skipped.

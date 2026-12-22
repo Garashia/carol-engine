@@ -1,51 +1,53 @@
-# AI に渡す情報と作業履歴
+# Choose what each AI sees and inspect job history
 
-[マニュアル](README.md) · [AI の分担](pipeline.md) · [AI コマンド](cli.md#ai)
+**English** · [日本語](ja/memory.md)
 
-Carol 0.4 では、ジョブごとに担当を決められます。メモは「どの AI に宛てたか」と「今回は何を任せるか」の両方で選びます。たとえば「最後の欠片でクリア音を一度だけ鳴らす」という条件は全員に知らせ、過去の二重再生の原因は独立レビューでは伏せられます。
+[Manual](README.md) · [Assign AI work](pipeline.md) · [AI commands](cli.md#ai)
 
-## 共有する仕様と、宛先を指定するメモ
+In Carol 0.4, you choose each assignment per job. Carol selects notes by recipient and by the work the recipient will do. For example, everyone can see the rule to play the victory sound once when the player collects the last moon shard. An independent reviewer can check that rule without seeing the cause of a previous double playback.
+
+## Set shared requirements and targeted notes
 
 ```sh
-./carol ai memory set vision '月の欠片を集め、夜空を満月に戻す'
-./carol ai memory set rules '最後の欠片でクリア音を一度だけ鳴らす'
-./carol ai memory set interfaces 'collect(id) は初回取得時だけ true を返す'
+./carol ai memory set vision 'Collect moon shards to restore the full moon in the night sky'
+./carol ai memory set rules 'Play the victory sound once when the player collects the last shard'
+./carol ai memory set interfaces 'collect(id) returns true only on the first pickup'
 
-./carol ai memory add task all '最後の欠片を拾ったときの演出を確認する'
-./carol ai memory add failure chatgpt '接触中に毎フレーム効果音を再生してしまった'
-./carol ai memory add interface chatgpt 'テスト時は sound.play の呼び出しを数える'
-./carol ai memory add decision all '取得済みの ID はステージ内で保持する'
+./carol ai memory add task all 'Check the effect when the player picks up the last shard'
+./carol ai memory add failure chatgpt 'The sound played every frame while the player touched a shard'
+./carol ai memory add interface chatgpt 'Count calls to sound.play during the test'
+./carol ai memory add decision all 'Keep collected IDs for the duration of the stage'
 ./carol ai memory list
 ```
 
-- `set` は `vision`（目標）、`rules`（ルール）、`interfaces`（共有 API）をそれぞれ上書きします。例として `./carol ai memory clear rules` でルール欄を空にできます。
-- `add 種別 宛先 '本文'` はメモを追加し、削除用の番号を返します。種別は `decision`（決定）、`failure`（失敗例）、`interface`（接続仕様）、`task`（作業）。宛先は `all`、`gemini`、`chatgpt`、`claude` または [登録済みの接続名](providers.md) です。接続先を削除しても個別メモは残り、同じ名前を再利用すると以前のメモが適用されるため、不要なメモは削除してください。
-- `list` で全項目を確認し、たとえば番号 2 のメモは `./carol ai memory remove 2` で削除します。メモは削除まで残ります。完了した作業も必要に応じて削除してください。
+- `set` replaces one shared field. Use `vision` for the goal, `rules` for game rules and `interfaces` for shared APIs. For example, `./carol ai memory clear rules` empties the rules field.
+- `add KIND RECIPIENT 'TEXT'` adds a note and returns its number for later removal. The kinds are `decision`, `failure`, `interface` and `task`. Target `all`, `gemini`, `chatgpt`, `claude` or a [registered profile name](providers.md). Removing a profile leaves its notes in place. If you reuse a name, Carol applies the old notes, so remove any that no longer apply.
+- `list` shows all entries. To delete note 2, run `./carol ai memory remove 2`. Notes persist until you remove them, even after a task is complete.
 
-## 送信前に確認する
+## Preview a prompt
 
 ```sh
-./carol ai project chatgpt '最後の欠片の演出を仕上げる'
-./carol ai project chatgpt '最後の欠片の演出を仕上げる' --review
-./carol ai project gemini '最後の欠片の演出を仕上げる' --review
+./carol ai project chatgpt 'Finish the effect for the last shard'
+./carol ai project chatgpt 'Finish the effect for the last shard' --review
+./carol ai project gemini 'Finish the effect for the last shard' --review
 ```
 
-最初の 2 行を比べると、同じ ChatGPT でも通常の指示には二重再生の失敗例が入り、レビュー時には省かれます。呼び出しを数えるための個別の接続仕様はどちらにも入ります。3 行目の Gemini には ChatGPT 宛てのメモは渡りません。`project` はプレビューだけで、担当の指名や外部送信は行いません。
+Compare the first two prompts. The regular ChatGPT assignment includes the repeated sound issue. The independent review omits it. Both include the instruction to count calls to `sound.play`. In the third prompt, Gemini receives no notes addressed to ChatGPT. The `project` command previews a prompt without making an assignment or sending data to a model.
 
-| 渡す情報 | 分担案を作る AI | 通常の作業・修正 | 独立レビュー |
+| Information | Planner | Regular work or revision | Independent review |
 | --- | --- | --- | --- |
-| 共通の目標・ルール・共有 API | 〇 | 〇 | 〇 |
-| 全員宛ての作業・接続仕様 | 〇 | 〇 | 〇 |
-| その AI 宛ての作業・接続仕様 | － | 〇 | 〇 |
-| 全員宛てとその AI 宛ての決定・失敗例 | － | 〇 | － |
+| Shared goal, rules and APIs | Yes | Yes | Yes |
+| Tasks and interfaces for everyone | Yes | Yes | Yes |
+| Tasks and interfaces for this recipient | No | Yes | Yes |
+| Decisions and failures for everyone or this recipient | No | Yes | No |
 
-自分で指名する場合は `./carol ai run '最後の欠片の演出を仕上げる' --manual` で未割り当ての状態から始め、たとえば `./carol ai assign chatgpt review '再生回数を確かめる'` で独立レビューを任せます。先に分担案を作らせる場合は [直列開発の手順](pipeline.md) を参照してください。
+To choose the next assignment yourself, start an unassigned job with `./carol ai run 'Finish the effect for the last shard' --manual`. Then use `./carol ai assign chatgpt review 'Check how many times the sound plays'` to assign an independent review. To ask an AI to propose the stages first, see the [sequential workflow](pipeline.md).
 
-メモの宛先は AI 名です。担当を交代しても、前任者宛てのメモが後任に移ることはありません。全員に必要な仕様は共有欄か `all` 宛てに置きましょう。依頼文自体や共有欄に書いた失敗原因はレビュー担当にも見えます。
+Notes follow the recipient's name. If you reassign a stage, the replacement does not inherit the previous recipient's notes. Put requirements everyone needs in a shared field or address them to `all`. Reviewers can still see any explanation of a past failure that you include in the task itself or in a shared field.
 
-メモの投影結果は 1 担当あたり最大 24 KiB です。引用符や改行などをエスケープした後のバイト数で判定します。上限を超える変更はエラーになり、直前の内容が残ります。ジョブ開始時に内容が固定され、後の変更は次のジョブで反映されます。
+Carol allows up to 24 KiB of selected notes per recipient after escaping characters such as quotes and line breaks. If an update exceeds the limit, Carol rejects it and keeps the previous contents. Each job takes a snapshot at the start. Later changes apply to the next job.
 
-## 履歴を読む
+## Read job history
 
 ```sh
 ./carol ai history
@@ -53,14 +55,18 @@ Carol 0.4 では、ジョブごとに担当を決められます。メモは「�
 ./carol ai history 1234 state.json
 ```
 
-順にジョブ一覧、ファイル一覧、最新のジョブ状態を表示します。`1234` は一覧にある実際のジョブ番号に置き換えます。ほかの記録を読むには `state.json` を一覧にあるファイル名に変えます。ファイルは 1 件 2 MiB、シーンを含む指示は 4 MiB までです。同名ファイルの内容が変わると旧版が `.rev-1`、`.rev-2` の順に残ります。
+These commands list jobs, list one job's files, and show its latest state. Replace `1234` with an ID from the first command. Replace `state.json` with another listed filename to read that record. The limit is 2 MiB per file and 4 MiB for prompt snapshots that include a scene. When a file changes, Carol keeps older versions with suffixes such as `.rev-1` and `.rev-2`.
 
-コーディング CLI や手動の担当が過去の報告を求めて停止したら、`./carol ai request` で質問を確認します。HTTP 接続のモデルは自分から履歴を要求できません。たとえば今回の Gemini の報告を渡すときは `./carol ai provide current gemini.md`、過去のジョブなら `current` をジョブ番号に変えます。`./carol ai deny` で報告を渡さずに進めることもできます。再開前に `./carol ai prompt` で実際の指示を確認できます。
+A coding CLI or a person working manually can request an earlier report. If a job pauses for a request, run `./carol ai request` to read the question. HTTP models cannot request history themselves.
 
-登録内容は `.carol/memory/`、履歴は `.carol/history/<ジョブ番号>/` にローカル保存されます。履歴全体は次のジョブに自動挿入されません。引き継ぎたい内容を選び、`memory add` で登録してください。メモを削除しても過去の履歴は残ります。
+- To share Gemini's report from this job, run `./carol ai provide current gemini.md`. For a previous job, replace `current` with its ID.
+- To continue without sharing a report, run `./carol ai deny`.
+- Before resuming, inspect the actual instructions with `./carol ai prompt`.
 
-宛先はプロンプトに含める情報を選ぶ設定です。ファイルへのアクセス権は制限しません。`--live` では選択された内容が担当の CLI や HTTP 接続先に渡るため、秘密情報を登録しないでください。引き継ぎファイルと GitHub への送信については [直列開発の手順](pipeline.md) を参照してください。
+Carol stores notes locally under `.carol/memory/` and history under `.carol/history/<job-id>/`. The next job does not automatically receive the full history. Use `memory add` to carry over selected details. Deleting a note leaves earlier history intact.
 
-## C++ から使う場合
+Recipients control which notes appear in a prompt. They do not restrict file access. With `--live`, the selected CLI or HTTP endpoint receives the included information. Keep secrets out of notes. See the [sequential workflow](pipeline.md) for handoff files and GitHub uploads.
 
-`src/memory.hpp` の `carol::memory::project()` は通常のメモを Gemini、ChatGPT、Claude の順で返します。この配列の並びは実行順に依存しません。追加した接続先には `project("local-fox")` のように登録名を渡します。`review("gemini")` などで指定した AI の独立レビュー用メモを、`planning()` で分担案を作るための共有情報を取得できます。`archive(job, filename, text)` で履歴を保存し、`lookup(job, filename)` で取り出します。書き込みの排他制御は呼び出し側で行います。
+## Use memory from C++
+
+In `src/memory.hpp`, `carol::memory::project()` returns the regular notes for Gemini, ChatGPT and Claude in that order, regardless of execution order. For a registered profile, pass its name, as in `project("local-fox")`. Use `review("gemini")` for the independent review notes of a specific recipient and `planning()` for the shared information used to propose a plan. Save a record with `archive(job, filename, text)` and retrieve it with `lookup(job, filename)`. The caller must coordinate concurrent writes.

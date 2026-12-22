@@ -1,8 +1,10 @@
-# Ember Vale のプレイテスト
+# Playtest Ember Vale
 
-[マニュアル](README.md) · [ゲームの操作](runtime.md#ember-vale-の遊び方) · [エンジンのテスト](CONTRIBUTING.md#回帰テストをまとめて実行する)
+**English** · [日本語](ja/playtest.md)
 
-Node.js 22 以降を用意し、Carol のルートで実行します。ブラウザーや AI の起動、追加パッケージのインストールは不要です。
+[Manual](README.md) · [Game controls](runtime.md#play-ember-vale) · [Regression tests](CONTRIBUTING.md#run-the-regression-suite)
+
+Run these commands from the project root with Node.js 22 or later. The tests run without a browser, AI, or extra packages.
 
 ```sh
 ./carol playtest --list
@@ -11,34 +13,34 @@ Node.js 22 以降を用意し、Carol のルートで実行します。ブラウ
 ./carol playtest win --json
 ```
 
-シナリオ名を省くと両方を実行します。付属の `web/scene.json` で右キーを押し続け、決められた X 座標を越えて接地したときにジャンプします。時計は毎秒 60 フレームで進み、各シナリオは最大 540 フレームで終了します。
+Omit the scenario name to run both tests. With the bundled `web/scene.json`, the runner holds Right and jumps when the fox is on the ground past each preset X coordinate. Each scenario runs for at most 540 frames at 60 frames per second.
 
-| シナリオ | 操作と合格条件 |
+| Scenario | Route and success criteria |
 | --- | --- |
-| `checkpoint` | 2 回ジャンプしてランタンを通過し、そのまま落下。1 回の死亡後に `camp` で再開し、落下前の結晶 4 個を保持する |
-| `win` | 8 回のジャンプでランタンを通過し、結晶を全 8 個集めて一度も死亡せずゴールする |
+| `checkpoint` | Jump twice, pass the lantern, and fall. After one death, respawn at `camp` with all four crystals collected before the fall. |
+| `win` | Jump eight times, pass the lantern, collect all eight crystals, and reach the gate without dying. |
 
-## 工程の合間に変更を試す
+## Between stages
 
-`./carol ai status` の `checkout` が `.carol/ai-1234` の場合、次の例でその時点のシーンを検証できます。作業中の変更を確認するには、該当の `worktree` にある `web/scene.json` を指定します。
+Check `./carol ai status`. If `checkout` is `.carol/ai-1234`, use the command below to test the scene recorded so far. To include edits still in progress, point `--scene` at `web/scene.json` inside the active `worktree`.
 
 ```sh
 ./carol playtest checkpoint --scene .carol/ai-1234/web/scene.json --json
 ```
 
-`--scene` はプロジェクト内の 2 MiB 以下の JSON に対応します。ゲームコードは常に実行元の `web/game.js` と `web/engine.js` を使います。指定先のコードやプラグインは読み込みません。描画結果、音声、実機の入力は [ブラウザーで確認](runtime.md) してください。
+`--scene` accepts a JSON file up to 2 MiB inside the project. The runner uses `web/game.js` and `web/engine.js` from the project where you run the command. It skips plugins and ignores game code next to the alternate scene. [Use a browser](runtime.md) to verify graphics, sound, and device input.
 
-ゲームコードも変わったときは、先に差分を読み、実行してよいことを確認してください。次の例では `checkout` にあるテストとゲームコードを Node.js で実行します。括弧の中だけ作業場所を移すので、続けて元のプロジェクトで担当を指名できます。
+If the game code also changed, review the diff before running it. The second command below runs the tests and game code from `checkout` in a subshell, leaving your terminal in the original project for the next assignment.
 
 ```sh
 git diff HEAD carol/ai-1234 -- web/
 (cd .carol/ai-1234 && ../../carol playtest --json)
 ```
 
-終了コードは成功が 0、シナリオの失敗が 1、引数やシーンの読み込みエラーが 2 です。`--json` では全体の `passed` と各シナリオの `results` を出力します。失敗したら `expected` と `actual` を比較し、`frame`、`player`、`jumpsTaken` からどこまで進んだかを確認します。
+Exit codes are `0` for success, `1` for a failed scenario, and `2` for invalid arguments or scene loading errors. With `--json`, check the overall `passed` flag and each entry in `results`. Compare `expected` with `actual`, then inspect `frame`, `player`, and `jumpsTaken` to see how far the fox got.
 
-## クリアしてもテストが失敗するとき
+## Why a win can still fail the test
 
-判定は付属ステージ専用です。[入門編](getting-started.md) のように `fox` の `speed` だけを 176 から 220 にすると、同じ地点でジャンプしても着地点が変わります。Carol 0.4.0 の `win` では、門に到達しても結晶が7個で、期待値の8個に届きません。
+The test checks the entire route. In the [getting started guide](getting-started.md), changing only the fox’s `speed` from 176 to 220 shifts the landing points. In Carol 0.4.0 the `win` scenario still reaches the gate, but the fox picks up seven of the eight expected crystals.
 
-まず変更前のプロジェクトで同じテストを実行し、編集版の `--json` と比べます。意図した変更なら、[シナリオ定義](../tests/playtest.mjs) のジャンプ位置や期待値をゲームに合わせます。付属のシナリオ自体を直した場合は `node tests/playtest_test.mjs ./carol` で再現性と失敗時の出力も検証できます。
+Compare `--json` output from the original and edited projects. If the change is intentional, adjust the jump positions or expectations in the [scenario definitions](../tests/playtest.mjs). After changing the bundled scenarios, run `node tests/playtest_test.mjs ./carol` to check repeatability and failure reporting.

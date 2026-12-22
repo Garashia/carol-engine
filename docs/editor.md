@@ -1,49 +1,53 @@
-# Carol のシーンエディター
+# Scene editor
 
-[マニュアル](README.md) · [起動手順](getting-started.md) · [シーンの CLI](cli.md#シーン)
+**English** · [日本語](ja/editor.md)
 
-プロジェクトのルートで `./carol serve` を実行し、表示されるローカル URL を開きます。初期シーンは `web/scene.json` です。
+[Manual](README.md) · [Getting started](getting-started.md) · [Scene commands](cli.md#scene)
 
-## 最初の編集
+Run `./carol serve` from the project root and open the local URL it prints. The editor loads `web/scene.json`.
 
-1. 左の **Scene** から Snow Fox を選び、右の **Inspector → Movement → Speed** を 176 から 220 に変えます。Enter または入力欄の外をクリックして反映します。
-2. **Play** を押し、← / → または A / D で走ります。Space でジャンプし、地形の感触を確かめます。Esc で編集に戻ります。
-3. Scene の **＋** で Platform や Shard を追加します。画面内をドラッグして位置を調整します。**H** で横方向にカメラを動かせます。**V** で選択に戻ります。
-4. **Save** でプロジェクトに保存します。**Open game** は保存したシーンを別タブで起動します。
+## First edit
 
-再生・一時停止中にシーンを変更すると、進行中のゲームはリセットされます。ゲーム単体の書き出しと GitHub での公開は [公開手順](publish.md) を参照してください。
+1. Select **Snow Fox** in **Scene** on the left. On the right, change **Inspector → Movement → Speed** from 176 to 220. Press Enter or click outside the field to apply the change.
+2. Click **Play**. Run with ← / → or A / D and jump with Space to see how far the fox can travel. Press Esc to return to the editor.
+3. Click **＋** in **Scene** to add a **Platform** or **Shard**. Drag the object into position. Press **H** to pan the camera horizontally and **V** to switch back to selection.
+4. Click **Save** to write the scene to your project. **Open game** launches the saved scene in a new tab.
 
-## ランタンをジャンプ台にする
+Editing a scene during play or while paused resets the game. See [Export and publish](publish.md) to share the game on its own or publish it on GitHub.
 
-1. **Scene** で `camp` を検索し、**Waystone** を選択します。稲妻マークは振る舞いがあるオブジェクトです。
-2. **Inspector → On activate → ＋ Add action** で **Jump · #fox** を選びます。ジャンプ初速は 460 px/s に設定されます。**Score ≥** を 4 にすると、ランタンを初めて通過したときに結晶を4個以上持っている場合だけ有効になります。
-3. **Play** でランタンを通り、次のジャンプの高さを比べます。Esc で戻り、アクション名を押して値を調整できます。右の × で削除、**Undo** と **Redo** で取り消しとやり直しができます。
-4. **Save** するとイベントとアクションをシーンに保存します。CLI の `./carol scene get camp` でも同じ設定を確認できます。
+## Boost jumps at the lantern
 
-選択した種類に合わせて **On collect**（結晶取得）や **On land**（着地）などの見出しが表示されます。**Burst** は粒子、**Tone** は短い音、**Speed** と **Jump** はプレイヤーの速度を設定します。**Enabled** アクションで指定した対象の表示と当たり判定を切り替えます。見出し横の **Enabled** チェックはゲーム開始時の状態です。無効にした物体は **Scene** に斜体で残るので、そこから選び直せます。
+1. Search for `camp` in **Scene** and select **Waystone**. A lightning bolt marks an object with a behavior.
+2. In **Inspector → On activate → ＋ Add action**, select **Jump · #fox**. This sets the fox's jump speed to 460 px/s when it activates the lantern. To require at least four crystals at that moment, set **Score ≥** to 4.
+3. Click **Play** and compare the height of your jumps before and after passing the lantern. Press Esc to return, then click the action name to adjust it. Click **×** on the right to remove the action. Use **Undo** and **Redo** to revisit changes.
+4. Click **Save** to store the event and its actions in the scene. You can inspect the same settings with `./carol scene get camp`.
 
-配列は上から順に実行します。詳細とコマンド例は [オブジェクトに振る舞いを書く](behaviors.md) を参照してください。
+The event heading depends on the selected object. A crystal has **On collect** and a platform has **On land**. **Burst** emits particles, **Tone** plays a short sound, and **Speed** and **Jump** set the player's running speed and jump speed.
 
-## 各パネル
+The **Enabled** action toggles visibility and collisions on its target. The **Enabled** checkbox beside the heading sets the initial state. Disabled objects stay in **Scene** in italics so you can select them again.
 
-- **Scene** で名前・種類・IDを検索できます。シーン名を選べば幅と重力を変更できます。画面外のオブジェクトを選ぶとカメラが移動します。
-- **Viewport** では選択した物体に枠を表示します。G で 16 px グリッドとスナップを同時に切り替えます。座標の原点はシーン左上です。
-- **Inspector** で名前、座標、サイズ、プレイヤーの移動・ジャンプ速度を設定します。複製・削除は platform / shard / spikes / checkpoint で使えます。
-- **System Browser** は読み込んだ `engine.js` のクラス、メソッド、実装を表示します。Functions に各単独関数が並びます。コードは読み取り専用です。
-- **Workspace** では下記のメッセージを実行できます。**Transcript** で結果やエラーを調べます。
-- **AI Pipeline** は、指名した担当と未割り当ての候補を表示します。[HTTP 接続](providers.md) には登録名と接続方式が表示されます。更新ボタンで役割、編集範囲、進行状況を再取得します。静的配信時は候補とコマンド例だけを表示します。
+Actions run from top to bottom. See [Object behaviors](behaviors.md) for details and command examples.
 
-## その場で次の担当を決める
+## Editor panels
 
-未割り当ての候補には決まった役割や実行順はありません。**AI Pipeline** で候補を選ぶと、ゲームを変更できる `edit` と、ゲームを読み取り専用で検証する `review` の指名例をコピーできます。画面で選んだだけでは指名も外部 AI の起動も行いません。
+- **Scene** lets you search by name, type, or ID. Select the scene name to edit its width and gravity. Selecting an offscreen object moves the camera to it.
+- **Viewport** outlines the selected object. Press G to toggle the 16 px grid and snapping together. The origin is the top-left corner of the scene.
+- **Inspector** lets you edit names, coordinates, dimensions, and the player's running and jump speeds. You can duplicate or delete objects of type `platform`, `shard`, `spikes`, and `checkpoint`.
+- **System Browser** shows the classes, methods, and implementations from the loaded `engine.js`. **Functions** lists standalone functions. The code is read-only.
+- **Workspace** runs the messages described [below](#workspace). **Transcript** shows results and errors.
+- **AI Pipeline** shows assignments and available candidates. For [HTTP connections](providers.md), it displays each registered name and driver. Click refresh to reload roles, editing scopes, and progress. A statically hosted editor shows only candidates and example commands.
 
-手動で始める場合は、コミット済みで変更のないプロジェクトの直下で `./carol ai run '月夜のステージを作る' --manual` を実行します。次の担当を指名するときに、コピーした例の依頼文を編集してターミナルで実行します。担当者の作業場所は `./carol ai status` の `worktree` で確認できます。
+## Choose the next contributor
 
-最初の AI に分担案を頼んだ場合は、**承認待ち** で `./carol ai proposal` を確認し、採用する場合だけ `./carol ai approve` を実行します。履歴の要請を表す `waiting` の場合は `./carol ai request` で内容を確認します。再開や引き継ぎの手順は [直列開発のコマンド](pipeline.md) を参照してください。
+Unassigned candidates have no preset roles or order. Select a candidate in **AI Pipeline** to copy an example assignment for `edit`, which allows game changes, or `review`, which gives the candidate a read-only review. Selecting a candidate leaves the assignment open and makes no AI call.
+
+To start manually, run `./carol ai run 'Build a moonlit level' --manual` from a project root with an initial commit and a clean Git working tree. When you're ready to assign a stage, edit the task in the copied command and run it in your terminal. Check the `worktree` field of `./carol ai status` for the assigned working directory.
+
+If you asked the first model to propose a plan, look for **承認待ち** (awaiting approval). Read the plan with `./carol ai proposal` and run `./carol ai approve` only if you accept it. If the job is `waiting` for history, inspect the request with `./carol ai request`. See the [pipeline guide](pipeline.md) for resuming jobs and handing off work.
 
 ## Workspace
 
-Smalltalk のメッセージ送信に着想を得た簡易コマンドです。任意の JavaScript や Smalltalk コードを実行する機能はありません。**Do it** または ⌘/Ctrl + Enter で、カーソル行もしくは選択範囲を実行します。複数行は上から順に実行し、エラーで停止します。先に成功した変更は残ります。
+The Workspace understands a small set of commands inspired by Smalltalk messages. It cannot execute arbitrary JavaScript or Smalltalk. Click **Do it** or press ⌘/Ctrl + Enter to run the current line or selection. Multiple lines run in order until the first error. Earlier changes still apply.
 
 ```text
 fox inspect.
@@ -57,21 +61,30 @@ game pause.
 game reset.
 ```
 
-対象はオブジェクトのID、現在の選択 `it`、`scene`、`game` です。各エンティティの `x` / `y` / `w` / `h`、プレイヤーの `speed` / `jump`、シーンの `gravity` / `width` は数値を指定して変更できます。末尾のピリオドは省略可能です。
+Address an object by its ID, use `it` for the current selection, or send a message to `scene` or `game`. Numeric values can change an object's `x`, `y`, `w`, or `h`, the player's `speed` or `jump`, and the scene's `gravity` or `width`. The final period is optional.
 
-## ショートカット
+## Keyboard shortcuts
 
-| キー | 操作 |
+| Keys | Action |
 | --- | --- |
-| V / H / G / F | 選択 / カメラ移動 / グリッド / 選択を中央に |
-| F5 / Esc | 再生・一時停止 / 停止 |
-| ⌘/Ctrl + Z、⌘/Ctrl + Shift + Z | 元に戻す、やり直す（最大100件） |
-| ⌘/Ctrl + D、Delete | 複製、削除 |
-| ⌘/Ctrl + S | 保存 |
-| ? | 操作ガイド |
+| V / H / G / F | Select / pan / toggle grid and snapping / center selection |
+| F5 / Esc | Play or pause / stop |
+| ⌘/Ctrl + Z, ⌘/Ctrl + Shift + Z | Undo, redo (up to 100 changes) |
+| ⌘/Ctrl + D, Delete | Duplicate, delete |
+| ⌘/Ctrl + S | Save |
+| ? | Open the controls guide |
 
-## データの扱い
+## Saving and validation
 
-Save はローカルサーバーへ JSON を送ります。既存の物体のプロパティ編集には `PATCH /api/scene` で変更した項目を送ります。追加、削除、ワールドの変更などは `PUT` で全体を保存します。別の編集でファイルが変わった場合、保存時に ETag が異なると競合を通知します。プロジェクト名のメニューで **Export scene.json** を使い、一旦編集内容を退避してから再読み込みしてください。静的サーバーでは Save も JSON のダウンロードになります。**Import scene** で戻せます。未保存の変更や履歴はリロードで消えます。
+**Save** sends JSON to the local server. For property edits on existing objects, the editor sends the changed fields with `PATCH /api/scene`. Adding or deleting objects and changing world settings require a full scene save with `PUT`.
 
-このサンプル用エディターは横スクロール、幅 640〜32000、高さ 360、重力 1〜10000、正のサイズでシーン内に収まるオブジェクト、プレイヤー1体、ゴール1個を想定します。プレイヤーの速度・ジャンプは 1〜3000 です。名前は1〜80文字、IDは英字か下線で始まる英数字・下線・ハイフンの64文字以内です。`it`、`game`、`scene` は予約済みです。独自の型やレイアウトを用いる場合はゲーム側の変更に合わせて `web/editor.js` の型・検証・表示も更新してください。
+If another edit changes the file's ETag, the editor reports a save conflict. Open the project name menu and choose **Export scene.json** to back up your edits before reloading. Reloading clears unsaved changes and undo history. On a static server, **Save** downloads JSON. **Import scene** loads it back into the editor.
+
+The built-in editor checks these constraints for side-scrolling levels.
+
+- The scene is 640–32,000 px wide and 360 px high. Gravity is 1–10,000 px/s².
+- Objects must fit inside the scene, with width and height of at least 1 px. Each scene needs exactly one player and one goal.
+- Player speed and jump speed are each 1–3,000 px/s.
+- Names are 1–80 characters long. IDs are at most 64 characters, start with an ASCII letter or underscore, and contain only ASCII letters, digits, underscores, and hyphens. Carol reserves `it`, `game`, and `scene`.
+
+When adding custom types or layouts, update the type definitions, validation, and display in `web/editor.js` alongside the game code.

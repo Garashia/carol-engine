@@ -1,90 +1,75 @@
-# Carol のゲーム拡張と制作ツール
+# Game extensions and development tools
 
-[マニュアル](README.md) · [拡張の CLI](cli.md#拡張) · [ゲームを配る](publish.md)
+**English** · [日本語](ja/extensions.md)
 
-ゲーム中の処理は C++17 / Rust の WebAssembly または Lua で追加できます。
-素材生成や検査は開発機で Python / Go を実行します。初期状態は拡張なしで動作します。
-以下はプロジェクト直下から実行してください。
+[Manual](README.md) · [Extension commands](cli.md#extensions) · [Export and publish](publish.md)
 
-## ゲーム内で動くサンプル
+Extend the running game with C++17 or Rust compiled to WebAssembly, or write an extension in Lua. Run Python or Go on your development machine to generate assets and check files. The standard game works without extensions. Run all commands below from the project root.
 
-| 言語 | コマンド | 効果 |
+## Game extensions
+
+| Language | Command | Effect |
 | --- | --- | --- |
-| [C++](../examples/cpp/dash.cpp) | `./carol ext build cpp examples/cpp/dash.cpp` | 結晶を1個以上持つと移動速度が25%上がる |
-| [Rust](../examples/rust/feather.rs) | `./carol ext build rust examples/rust/feather.rs` | 落下時の重力を70%にする |
-| [Lua](../examples/lua/moon.lua) | `./carol ext build lua examples/lua/moon.lua` | ジャンプ力が15%上がる |
+| [C++](../examples/cpp/dash.cpp) | `./carol ext build cpp examples/cpp/dash.cpp` | Increases running speed by 25% once the player has at least one crystal |
+| [Rust](../examples/rust/feather.rs) | `./carol ext build rust examples/rust/feather.rs` | Reduces gravity to 70% of its normal value while falling |
+| [Lua](../examples/lua/moon.lua) | `./carol ext build lua examples/lua/moon.lua` | Increases jump speed by 15% |
 
-構築してブラウザを再読み込みすると、エディターのプレビューとゲーム本体の両方に反映されます。
-`./carol ext list` で読み込み順を確認し、例えば `./carol ext remove dash.wasm` で
-登録と生成物を削除します。元のソースは残ります。
+After building an extension, reload the browser to see its effects in both the editor preview and the standalone game. Run `./carol ext list` to check the load order. A command such as `./carol ext remove dash.wasm` removes the registration and generated file, leaving the original source intact.
 
-### コンパイラと依存関係
+### Compilers and dependencies
 
-- C++ には wasm32 対応の `clang++` と `wasm-ld` が必要です。付属のビルドは
-  `-nostdlib`、例外と RTTI なしの単一ソース向けです。
-- Rust には `rustc` と `wasm32-unknown-unknown` が必要です。
-  [rustup の場合](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html)
-  は `rustup target add wasm32-unknown-unknown` で追加します。単一ファイルを
-  Rust 2021 の cdylib としてビルドします。
-- 自分でビルドした互換モジュールも `./carol ext build wasm path/to/example.wasm` で登録できます。
-  ビルド時はヘッダーのみ検査し、書き出し関数などの互換性はブラウザが読み込み時に検査します。
-- Lua は [Fengari Web](https://github.com/fengari-lua/fengari-web) を使用します。
-  初回に信頼できる配布物を用意し、以下のどちらかでローカルに組み込みます。
-  配布時はランタイムとその依存パッケージのライセンス表記も同梱してください。
+- **C++** requires `clang++` with wasm32 support and `wasm-ld`. The bundled build uses a single source file with `-nostdlib`, exceptions disabled, and RTTI disabled.
+- **Rust** requires `rustc` and the `wasm32-unknown-unknown` target. With [rustup](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html), run `rustup target add wasm32-unknown-unknown`. Carol builds a single file as a Rust 2021 `cdylib`.
+- **Prebuilt WebAssembly** modules can be registered with `./carol ext build wasm path/to/example.wasm`. Carol checks only the header at build time. The browser checks compatibility, including exported functions, when loading the module.
+- **Lua** uses [Fengari Web](https://github.com/fengari-lua/fengari-web). Get a trusted copy and install it locally using either method below. Include the license notices for the runtime and its dependencies when distributing your game.
 
 ```sh
-# 方法1   npm で導入し、既定パス node_modules/fengari-web/dist/fengari-web.js からコピー
+# Option 1. Install with npm. Carol copies the runtime from node_modules/fengari-web/dist/fengari-web.js.
 npm install --no-save --ignore-scripts fengari-web@0.1.4
 ./carol ext build lua examples/lua/moon.lua
 
-# 方法2   ブラウザ版 JS を直接指定
+# Option 2. Pass the path to the browser build directly.
 ./carol ext build lua examples/lua/moon.lua /path/to/fengari-web.js
 ```
 
-Carol は実行時に CDN へアクセスしません。コピー済みの `web/plugins/fengari-web.js` は
-共用し、Lua 拡張を外しても残ります。入れ替えるにはビルド時にもう一度 JS を指定してください。
+Carol does not contact a CDN at runtime. Lua extensions share `web/plugins/fengari-web.js`. The file remains when you remove a Lua extension. Supply the JavaScript path again at build time to replace it.
 
-## 毎フレームの処理
+## Extension API
 
-ゲームの固定時間ステップごとに、物理演算の直前に登録順で拡張が呼ばれます。
-C++ / Rust 側の ABI は次の通りです。サンプルを複製して試せます。
+At each fixed time step, the game calls extensions in registration order just before the physics update. To try the C++ or Rust ABI below, copy one of the examples and edit it.
 
-| 向き | ABI |
+| Direction | ABI |
 | --- | --- |
-| ゲームから呼ぶ関数 | `carol_tick(dt: f64) -> void`。dt は秒 |
-| 拡張が読み取る関数 | `env.carol_get(index: i32) -> f64` |
-| 拡張が書き込む関数 | `env.carol_set(index: i32, value: f64) -> void` |
+| Called by the game | `carol_tick(dt: f64) -> void`, where `dt` is in seconds |
+| Read by the extension | `env.carol_get(index: i32) -> f64` |
+| Written by the extension | `env.carol_set(index: i32, value: f64) -> void` |
 
-| 番号 | 項目 | アクセス |
+| Index | Fields | Access |
 | --- | --- | --- |
-| 0, 1 | プレイヤーの x, y（ピクセル） | 読み書き |
-| 2, 3 | 横速度 vx, 縦速度 vy（ピクセル毎秒） | 読み書き |
-| 4, 5, 6 | 速度上限、ジャンプ力、重力 | 読み書き。毎ステップの冒頭で基本値に戻る |
-| 7, 8, 9 | 接地中（0/1）、左右入力、ジャンプ入力（0/1） | 読み取り |
-| 10, 11 | 経過時間（秒）、得点 | 読み取り |
+| 0, 1 | Player position `x`, `y` in pixels | Read and write |
+| 2, 3 | Horizontal and vertical velocity `vx`, `vy` in pixels per second | Read and write |
+| 4, 5, 6 | Speed limit, jump speed, gravity | Read and write. These reset to their base values at the start of each step |
+| 7, 8, 9 | Grounded (0/1), horizontal input, jump input (0/1) | Read only |
+| 10, 11 | Elapsed time in seconds, score | Read only |
 
-Lua ファイルは `return function(frame, dt) ... end` の形で関数を返します。
-`frame.player` の `x, y, vx, vy, speed, jump, grounded`、`frame.gravity`、
-`frame.input.x`、`frame.input.jump`、`frame.time`、`frame.score`、`frame.entities`
-にアクセスできます。Fengari の JS 連携を使うため、entities の先頭は `[0]` です。
+Lua files return a function in the form `return function(frame, dt) ... end`. On `frame.player` you can access `x`, `y`, `vx`, `vy`, `speed`, `jump`, and `grounded`. You also have access to `frame.gravity`, `frame.input.x`, `frame.input.jump`, `frame.time`, `frame.score`, and `frame.entities`. Because Fengari uses JavaScript interop, the first entity is `frame.entities[0]`.
 
-`web/plugins/manifest.json` は有効な `.wasm` と `.lua` のファイル名を並べた JSON 配列です。
-手動で順序を変更できます。ファイル名の拡張子より前は、英数字で始まる半角英数字・ハイフン・下線の
-1〜64文字です。同名を再ビルドすると順序を保って上書きするため、C++ と Rust では別名を使ってください。
-生成物は公開時にも必要です。別のマシンで再ビルドしない場合は `web/plugins/` を一緒に管理してください。
+`web/plugins/manifest.json` contains a JSON array of enabled `.wasm` and `.lua` filenames. You can reorder it by hand. Each filename stem must contain 1–64 ASCII letters, digits, hyphens, or underscores and start with a letter or digit. Rebuilding the same name overwrites the previous file while preserving its position. Give C++ and Rust modules different names.
 
-## 制作ツール
+The published game needs the generated files. Keep `web/plugins/` with your project when moving to a machine where you won't rebuild the extensions.
 
-[Python の配色ツール](../examples/python/palette.py) と [Go のシーン検査](../examples/go/check.go) は、開発機で使うサンプルです。
+## Development tools
+
+The [Python palette generator](../examples/python/palette.py) and [Go scene checker](../examples/go/check.go) run on your development machine.
 
 ```sh
-# 4段階のグラデーションを RGBA の JSON で出力
+# Write a four-step gradient as RGBA values in JSON.
 ./carol ext run python examples/python/palette.py --steps 4 > palette.json
 
-# シーン内の ID 重複、寸法、プレイヤーとゴールの数を検査
+# Check for duplicate IDs, invalid dimensions, and incorrect player or goal counts.
 ./carol ext run go examples/go/check.go web/scene.json
 ```
 
-Python 3、または Go 1.16 以降の `go` が必要です。末尾の引数はそのままスクリプトへ渡します。
-ツールは開発機のユーザー権限で動きます。ゲーム拡張も同じページで動作し、Lua は
-JavaScript にアクセスできます。実行前にソースと依存関係を確認してください。
+Use Python 3 or Go 1.16 or later. Carol passes trailing arguments directly to the script.
+
+Development tools run with your user permissions. Game extensions run in the same page as the game, and Lua can access JavaScript. Review the source and dependencies before running them.

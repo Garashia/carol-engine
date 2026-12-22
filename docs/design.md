@@ -1,49 +1,51 @@
-# Carol 0.4 の設計と調査メモ
+# Design notes for Carol 0.4
 
-[マニュアル](README.md) · [仕掛けを試す](behaviors.md) · [実装とテスト](CONTRIBUTING.md)
+**English** · [日本語](ja/design.md)
 
-**ランタンを調べれば、触れたときに何が起きるか分かる。** Carol の標準ステージでは、ランタン `camp` の位置、見た目の種類、起動時の演出を同じオブジェクトで読めます。次のコマンドで見てください。
+[Manual](README.md) · [Try a behavior](behaviors.md) · [Implementation and tests](CONTRIBUTING.md)
+
+**Inspect the lantern to find out what happens when you touch it.** In the bundled level, the `camp` object describes the lantern's position, type, and effects in one place. Run this command to inspect it.
 
 ```sh
 ./carol scene get camp
 ```
 
-`on.activate` には、青い粒子を出すアクションと、結晶を4個以上持つときにだけ音を鳴らすアクションがあります。試しに、ジャンプ力を上げる仕掛けに差し替えます。
+The `on.activate` list always emits blue particles. It plays a tone only if the player has collected at least four crystals. The following commands replace both actions with a jump boost and start the editor.
 
 ```sh
 ./carol scene on camp activate '[{"target":"fox","jump":460}]'
 ./carol serve
 ```
 
-**Play** でランタンを通過し、前後のジャンプを比べます。実行時の変更は再スタートで初期化されます。上のコマンドで書いたルールそのものはファイルに残ります。[元の演出に戻す方法と各イベント](behaviors.md)
+Click **Play** and compare your jump height before and after passing the lantern. Restarting resets the player's jump speed. The rule you saved with the command stays in the file. See [Object behaviors](behaviors.md) to restore the original effects and explore the other events.
 
-## 調査で参照した設計
+## Design references
 
-| 参照した一次資料 | 資料で説明されていること | Carol での判断 |
+| Primary source | What it describes | How Carol uses the idea |
 | --- | --- | --- |
-| htmx [Locality of Behaviour](https://htmx.org/essays/locality-of-behaviour/) | 一つの要素の振る舞いをその近くで読めるようにする考え方 | 仕掛けを発生元の `on` に置く。Inspector でも物体を選んだ場所で編集する |
-| htmx [hx-trigger](https://htmx.org/attributes/hx-trigger/)・[hx-target](https://htmx.org/attributes/hx-target/)・[hx-swap](https://htmx.org/attributes/hx-swap/) | リクエストのきっかけ、反映先、反映方法を属性で指定できる | ゲーム内のイベント名、対象 ID、変更する値を組み合わせる。実行中のイベントは端末内で処理する |
-| htmx [リクエストと応答](https://htmx.org/docs/#requests) | 応答として HTML の断片を受け取り、対象に反映できる | 制作中は ID 付きの JSON 差分を編集単位にする。小さな LLM にシーン全体を書き直させずに済む |
-| React [Render and Commit](https://react.dev/learn/render-and-commit) | 再レンダー時に必要な DOM 操作を計算して適用する | 部分更新だけでは両者の違いは説明できない。Carol では「どこにルールを書くか」「何を受け渡すか」に着目した |
-| Godot [Signals](https://docs.godotengine.org/en/stable/getting_started/step_by_step/signals.html) | 二つのオブジェクトが互いを直接参照せずに変化を伝えられる | 小規模なステージでは対象を追いやすい明示的な ID を使う。ID の削除で壊れる参照は保存前に検出する |
-| Godot [コマンドライン](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html) | 画面を開かずに実行できるモードを備える | Carol ではシーン検証、入力を再現するテスト、配信用の出力を個別のコマンドに分ける |
+| htmx [Locality of Behaviour](https://htmx.org/essays/locality-of-behaviour/) | Keeping an element's behavior close to the element makes it easier to read in context. | The object that triggers a behavior holds its `on` rules. You can select that object and edit the rules in the Inspector. |
+| htmx [hx-trigger](https://htmx.org/attributes/hx-trigger/), [hx-target](https://htmx.org/attributes/hx-target/), [hx-swap](https://htmx.org/attributes/hx-swap/) | Attributes can specify what triggers a request, where the response goes, and how it is applied. | A rule combines a game event, a target ID, and a value to change. The game handles events locally. |
+| htmx [Requests and responses](https://htmx.org/docs/#requests) | A response can contain an HTML fragment to apply to a target. | During development, a JSON patch identifies objects by ID. A small language model can submit a change without rewriting the whole scene. |
+| React [Render and Commit](https://react.dev/learn/render-and-commit) | React calculates and applies the DOM operations needed on a re-render. | Partial updates alone do not distinguish these designs. Carol focuses on where rules live and what data moves between components. |
+| Godot [Signals](https://docs.godotengine.org/en/stable/getting_started/step_by_step/signals.html) | Two objects can communicate changes without directly referencing one another. | In small levels, explicit IDs make targets easy to trace. Carol checks for broken references before saving a deletion. |
+| Godot [Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html) | Some operations can run without a graphical interface. | Separate commands validate a scene, replay test inputs, and build a game for distribution. |
 
-右列は Carol 側の設計判断です。htmx や React は依存関係に含みません。両者との性能比較は行っていません。
+The last column describes Carol's design decisions. Carol has no dependency on htmx or React. These notes make no performance comparison with either library.
 
-## 編集中とプレイ中の境界
+## Editing and playing
 
-| 操作 | 入力 | 反映先 |
+| Operation | Input | Where the change goes |
 | --- | --- | --- |
-| Inspector で既存オブジェクトの値を変えて Save | 変更した ID とフィールドを `PATCH /api/scene` に送る | 開発中の `web/scene.json`。ETag が異なると保存を止める |
-| オブジェクトの追加・削除、ワールドの変更等 | 全体を `PUT /api/scene` に送る | 同じシーン。全件を検証してから保存 |
-| `scene patch` | Inspector と同じ差分配列 | `--dry-run` なら結果を標準出力に表示。通常は検証後に保存 |
-| HTTP で LLM に編集を依頼 | モデルから報告と差分配列を受け取る | その担当の作業場所。確認を経て専用ブランチに記録 |
-| ゲーム中のイベント | `on` に列挙したアクション | プレイ中のメモリーのみ。ファイルや外部モデルにアクセスしない |
+| Edit an existing object's properties in the Inspector and click **Save** | Changed IDs and fields sent to `PATCH /api/scene` | The project's `web/scene.json`. A mismatched ETag stops the save |
+| Add or remove objects or change world settings | Full scene sent to `PUT /api/scene` | The same scene file, after validation of the entire scene |
+| Run `scene patch` | The same array of changes the Inspector uses | `--dry-run` prints the result to standard output. Otherwise Carol saves it after validation |
+| Request an edit from a model over HTTP | A report and an array of changes returned by the model | The assigned working directory. After checks, Carol commits the result to a dedicated branch |
+| Trigger an in-game event | The actions listed in `on` | In-memory game state only. The actions access neither files nor external models |
 
-部分更新は編集の単位です。C++ は整合性を確かめるためにシーン全体を読み、検証した結果を一時ファイルから置き換えます。変更対象以外のオブジェクトの書式はそのまま残します。Canvas の描画は従来のゲームループを使います。
+A patch describes the edit. The C++ tool reads the entire scene to check consistency, then replaces the file with a validated temporary copy. It preserves the formatting of objects outside the patch. The game loop continues to handle Canvas rendering.
 
-## どこまで宣言で書くか
+## When to write code
 
-結晶で門を開く、着地時に粒子を出す、といった仕掛けには既存のアクションを組み合わせます。新しい物理法則、経路探索、独自の描画は [JavaScript のランタイム](runtime.md) や [Lua・Wasm 拡張](extensions.md) の担当です。`on` に任意のスクリプトを埋め込む機能はありません。
+Combine the built-in actions to reveal a gate when the player collects a crystal or emit particles on landing. For custom physics, pathfinding, or rendering, use the [JavaScript runtime](runtime.md) or [Lua and WebAssembly extensions](extensions.md). The `on` field does not run arbitrary scripts.
 
-モデルとの連携は開発時に選べます。AI なしでゲームを開き、編集し、公開できます。プロジェクトごとに名前を登録できる [HTTP 接続](providers.md) と、ソースを編集できる [コーディング CLI](pipeline.md) の2経路があります。HTTP 接続では、決められた差分以外を受け取ったときに工程を失敗として止めます。小さなモデルがどの程度形式を守れるかは、利用するモデルと設定で変わります。
+Model integration is optional during development. You can open, edit, and publish games without AI. Use [HTTP connections](providers.md) to register model names per project or [coding CLIs](pipeline.md) to edit source files. An HTTP edit that fails to match the required patch format stops that stage. How reliably a small model follows the format depends on the model and its settings.

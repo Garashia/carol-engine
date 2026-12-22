@@ -1,14 +1,16 @@
 # Carol Engine
 
-[マニュアル](docs/README.md) · [はじめてのゲーム編集](docs/getting-started.md) · [CLI リファレンス](docs/cli.md) · [日本語 Wiki](https://github.com/Garashia/carol-engine/wiki)
+**English** · [日本語](docs/ja/overview.md)
 
-**Carol 0.4.0** は、ブラウザで横スクロールゲームを作れる Canvas 2D エンジンです。C++17 のコマンドラインツールと Smalltalk 風のエディターで、同じ [シーンファイル](web/scene.json) を編集できます。
+[Manual](docs/README.md) · [Getting started](docs/getting-started.md) · [CLI reference](docs/cli.md) · [Wiki](https://github.com/Garashia/carol-engine/wiki)
 
-![Ember Vale のゲーム画面。夕暮れの森を白いキツネが走る](docs/ember-vale.png)
+**Carol 0.4.0** is a Canvas 2D engine for building side-scrolling games in the browser. Its Smalltalk-inspired editor and C++17 command-line tools read and write the same [scene file](web/scene.json).
 
-## サンプルを起動する
+![A white fox runs through the forest at dusk in Ember Vale](docs/ember-vale.png)
 
-Linux、macOS、Windows の WSL2 で Git、C++17 対応コンパイラ、GNU Make を用意します。編集とプレイに AI アカウントや npm は不要です。
+## Play the sample game
+
+On Linux, macOS, or Windows with WSL2, install Git, a C++17 compiler, and GNU Make. You can edit and play without npm or an AI account.
 
 ```sh
 git clone https://github.com/Garashia/carol-engine.git
@@ -18,13 +20,13 @@ make -j4
 ./carol serve
 ```
 
-`Project OK` が出てサーバーが起動したら、[エディター](http://127.0.0.1:4173/) を開いて **Play** を押します。**← →** で走り、**Space** で穴を飛び越え、右端の門を目指しましょう。**Esc** で編集に戻り、ターミナルの **Ctrl+C** で終了します。
+Once you see `Project OK` and the server URL, open the [editor](http://127.0.0.1:4173/) and press **Play**. Use **←** and **→** to run and **Space** to jump. Aim for the gate at the far right of *Ember Vale*. Press **Esc** to return to the editor. When you’re done, press **Ctrl+C** in the terminal to stop the server.
 
-## 仕掛けをひとつ作る
+## Give the fox a higher jump
 
-ランタンを通ると、キツネのジャンプが高くなるようにしてみましょう。**Scene** で `camp` を検索し、**Waystone** を選びます。**Inspector → On activate → ＋ Add action** で **Jump · #fox** を選び、もう一度 **Play** を押します。
+Make the lantern change how high the fox can jump. Search for `camp` in **Scene** and select **Waystone**. In **Inspector → On activate → ＋ Add action**, choose **Jump · #fox**. Press **Play**, run past the lantern, and try jumping again.
 
-「いつ、何を、どう変えるか」はランタン自身に記録できます。次はジャンプだけを設定した場合の抜粋です。
+The lantern itself records when the action runs, what it affects, and what changes. This excerpt shows just the jump action.
 
 ```json
 {
@@ -36,16 +38,16 @@ make -j4
 }
 ```
 
-[既存の演出を残して保存する](docs/editor.md#ランタンをジャンプ台にする) · [コマンドで仕掛けを作る](docs/behaviors.md) · [設計の考え方](docs/design.md)
+[Keep the existing effects](docs/editor.md#boost-jumps-at-the-lantern) · [Add behaviors from the CLI](docs/behaviors.md) · [Design notes](docs/design.md)
 
-## 目的から探す
+## Where to go next
 
-| やりたいこと | 読むページ |
+| Goal | Documentation |
 | --- | --- |
-| 自分のステージを作る | [複製から単体 HTML まで](docs/getting-started.md) · [エディター操作](docs/editor.md) |
-| ゲームの動きを書く | [Canvas 2D API](docs/runtime.md) · [C++、Rust、Lua、Python、Go](docs/extensions.md) |
-| AI に作業を引き継ぐ | [ローカル LLM とクラウド API](docs/providers.md) · [担当と順番を決める](docs/pipeline.md) · [渡す履歴を選ぶ](docs/memory.md) |
-| 動作を確かめて配る | [自動プレイ](docs/playtest.md) · [GitHub Pages で公開](docs/publish.md) |
-| Carol 本体を改良する | [コードの場所・テスト・変更の提案](docs/CONTRIBUTING.md) · [Issues](https://github.com/Garashia/carol-engine/issues) |
+| Make your own level | [From a project copy to a single HTML file](docs/getting-started.md) · [Editor guide](docs/editor.md) |
+| Write game logic | [Canvas 2D API](docs/runtime.md) · [C++, Rust, Lua, Python, and Go](docs/extensions.md) |
+| Work with AI | [Local models and cloud APIs](docs/providers.md) · [Assign stages](docs/pipeline.md) · [Choose what to share](docs/memory.md) |
+| Test and share a game | [Automated playtests](docs/playtest.md) · [Publish to GitHub Pages](docs/publish.md) |
+| Contribute to Carol | [Source map, tests, and contributions](docs/CONTRIBUTING.md) · [Issues](https://github.com/Garashia/carol-engine/issues) |
 
-AI の担当は毎回自由に選べます。`./carol ai plan '最初の足場を広くする'` で、モデルを呼び出さずに計画を確認できます。
+AI roles start unassigned. Try `./carol ai plan 'Widen the first platform'` to preview a job without calling a model.
