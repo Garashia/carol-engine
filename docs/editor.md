@@ -1,5 +1,7 @@
 # Carol のシーンエディター
 
+[マニュアル](README.md) · [起動手順](getting-started.md) · [シーンの CLI](cli.md#シーン)
+
 プロジェクトのルートで `./carol serve` を実行し、表示されるローカル URL を開きます。初期シーンは `web/scene.json` です。
 
 ## 最初の編集

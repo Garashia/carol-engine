@@ -1,5 +1,7 @@
 # Carol のゲーム拡張と制作ツール
 
+[マニュアル](README.md) · [拡張の CLI](cli.md#拡張) · [ゲームを配る](publish.md)
+
 ゲーム中の処理は C++17 / Rust の WebAssembly または Lua で追加できます。
 素材生成や検査は開発機で Python / Go を実行します。初期状態は拡張なしで動作します。
 以下はプロジェクト直下から実行してください。
@@ -8,9 +10,9 @@
 
 | 言語 | コマンド | 効果 |
 | --- | --- | --- |
-| C++ | `./carol ext build cpp examples/cpp/dash.cpp` | かけらを1個以上持つと移動速度が25%上がる |
-| Rust | `./carol ext build rust examples/rust/feather.rs` | 落下時の重力を70%にする |
-| Lua | `./carol ext build lua examples/lua/moon.lua` | ジャンプ力が15%上がる |
+| [C++](../examples/cpp/dash.cpp) | `./carol ext build cpp examples/cpp/dash.cpp` | 結晶を1個以上持つと移動速度が25%上がる |
+| [Rust](../examples/rust/feather.rs) | `./carol ext build rust examples/rust/feather.rs` | 落下時の重力を70%にする |
+| [Lua](../examples/lua/moon.lua) | `./carol ext build lua examples/lua/moon.lua` | ジャンプ力が15%上がる |
 
 構築してブラウザを再読み込みすると、エディターのプレビューとゲーム本体の両方に反映されます。
 `./carol ext list` で読み込み順を確認し、例えば `./carol ext remove dash.wasm` で
@@ -72,6 +74,8 @@ Lua ファイルは `return function(frame, dt) ... end` の形で関数を返�
 生成物は公開時にも必要です。別のマシンで再ビルドしない場合は `web/plugins/` を一緒に管理してください。
 
 ## 制作ツール
+
+[Python の配色ツール](../examples/python/palette.py) と [Go のシーン検査](../examples/go/check.go) は、開発機で使うサンプルです。
 
 ```sh
 # 4段階のグラデーションを RGBA の JSON で出力

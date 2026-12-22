@@ -1,5 +1,9 @@
 # Canvas 2D ランタイム
 
+[マニュアル](README.md) · [シーンの CLI](cli.md#シーン) · [イベントと効果](behaviors.md) · [ゲーム拡張](extensions.md)
+
+Carol 0.4.0 の標準エディターは横スクロールの Canvas 2D ゲーム用です。3D シーンや Three.js の統合は含みません。
+
 `make serve` で起動し、エディターで **Play** を押します。別タブで遊ぶには
 **Open game** を選びます。`web/play.html` が単独プレイ用の入口です。
 `./carol build` を実行すると、このページが `dist/index.html` になります。
