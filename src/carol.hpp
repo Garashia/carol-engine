@@ -11,6 +11,7 @@ std::string read_file(const Path& path, std::size_t max_size = 64 * 1024 * 1024)
 void write_atomic(const Path& path, const std::string& bytes);
 std::string quote_json(const std::string& value);
 void validate_scene(const std::string& bytes);
+std::string patch_scene(const std::string& bytes, const std::string& changes);
 void save_scene(const std::string& bytes);
 int scene(const Args& args);
 int pipeline(const Args& args);

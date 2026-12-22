@@ -1,4 +1,6 @@
 #include "memory.hpp"
+#include "providers.hpp"
+#include <set>
 #include <algorithm>
 #include <cstdint>
 #include <iomanip>
@@ -13,12 +15,21 @@ namespace fs = std::filesystem;
 using std::string;
 const Path store = ".carol/memory";
 const Path records = ".carol/history";
-const Context providers{"gemini", "chatgpt", "claude"};
+const Context defaults{"gemini", "chatgpt", "claude"};
 const Context keys{"vision", "rules", "interfaces"};
 constexpr std::size_t contextLimit = 24 * 1024;
 constexpr std::size_t archiveLimit = 2 * 1024 * 1024;
+// A scene can itself reach 2 MiB. Only prompt snapshots and their revisions
+// need space for both a full scene and the surrounding instructions.
+std::size_t historyLimit(const string& filename) {
+    const auto base = filename.substr(0, filename.find(".rev-"));
+    const string suffix = ".prompt.txt";
+    const bool prompt = base.size() > suffix.size() &&
+        base.compare(base.size() - suffix.size(), suffix.size(), suffix) == 0;
+    return prompt ? 4 * 1024 * 1024 : archiveLimit;
+}
 const char* usage = R"(carol ai memory set vision|rules|interfaces TEXT
-carol ai memory add decision|failure|interface|task all|gemini|chatgpt|claude TEXT
+carol ai memory add decision|failure|interface|task all|PROVIDER TEXT
 carol ai memory list
 carol ai memory remove ID
 carol ai memory clear vision|rules|interfaces
@@ -46,7 +57,7 @@ bool directory(const Path& dir, bool create = false) {
 }
 
 bool validProvider(const string& target) {
-    return std::find(providers.begin(), providers.end(), target) != providers.end();
+    return providers::validName(target);
 }
 
 bool validNote(const string& kind, const string& target) {
@@ -90,8 +101,8 @@ struct State {
 
     Context project() const {
         Context result;
-        for (size_t i = 0; i < providers.size(); ++i)
-            result[i] = render(providers[i]);
+        for (size_t i = 0; i < defaults.size(); ++i)
+            result[i] = render(defaults[i]);
         return result;
     }
 };
@@ -130,8 +141,12 @@ bool validFile(const string& name, size_t limit = 160) {
 } // namespace
 
 Context project() { return load().project(); }
+string project(const string& slug) {
+    require(validProvider(slug), "invalid memory target");
+    return load().render(slug);
+}
 string review(const string& slug) {
-    require(validProvider(slug), "unknown reviewer: use gemini, chatgpt or claude");
+    require(validProvider(slug), "invalid reviewer");
     return load().render(slug, true);
 }
 string planning() { return load().render("all", true); }
@@ -154,6 +169,7 @@ int configure(const Args& a) {
         require(k != keys.end() && (a[0] == "clear" || !a[2].empty()), usage);
         s.shared[k - keys.begin()] = a[0] == "clear" ? "" : a[2];
     } else if (a[0] == "add" && a.size() == 4) {
+        if (a[2] != "all") providers::load().index(a[2]);
         require(validNote(a[1], a[2]) && !a[3].empty(), usage);
         require(s.next < std::numeric_limits<std::uint64_t>::max(), "memory IDs exhausted");
         s.notes.push_back({s.next++, a[1], a[2], a[3]});
@@ -165,8 +181,13 @@ int configure(const Args& a) {
     } else throw std::runtime_error(usage);
 
     s.project(); // Reject oversize projections before replacing the last good state.
+    const auto data = s.encode();
+    require(data.size() <= 256 * 1024, "memory store exceeds 256 KiB");
+    std::set<string> targets;
+    for (const auto& n : s.notes)
+        if (n.target != "all" && targets.insert(n.target).second) (void)s.render(n.target);
     directory(store, true);
-    write_atomic(store / "entries", s.encode());
+    write_atomic(store / "entries", data);
     if (a[0] == "add") std::cout << s.notes.back().id << '\n';
     return 0;
 }
@@ -175,12 +196,12 @@ void archive(const string& id, const string& filename, const string& content) {
     // Reserve space for the revision suffix and keep generated names read-only.
     require(validJob(id) && validFile(filename, 128) && filename.find(".rev-") == string::npos,
             "invalid history job or file");
-    require(content.size() <= archiveLimit, "history file exceeds 2 MiB");
+    require(content.size() <= historyLimit(filename), "history file too large");
     const auto dir = records / id;
     directory(dir, true);
     const auto file = dir / filename;
     if (fs::exists(fs::symlink_status(file))) {
-        const auto old = read_file(file, archiveLimit);
+        const auto old = read_file(file, historyLimit(filename));
         if (old == content) return;
         // Preserve the previous attempt first. A failed replacement leaves it readable.
         for (size_t i = 1;; ++i) {
@@ -197,7 +218,7 @@ void archive(const string& id, const string& filename, const string& content) {
 string lookup(const string& id, const string& filename) {
     require(validJob(id) && validFile(filename), "invalid history job or file");
     require(directory(records / id), "unknown history job");
-    return read_file(records / id / filename, archiveLimit);
+    return read_file(records / id / filename, historyLimit(filename));
 }
 
 int history(const Args& a) {

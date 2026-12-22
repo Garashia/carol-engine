@@ -7,7 +7,7 @@
 #include <unistd.h>
 
 namespace {
-const char* help = R"(Carol Engine 0.3.0  ·  Canvas 2D + a serial AI workbench
+const char* help = R"(Carol Engine 0.4.0  ·  Canvas 2D + a serial AI workbench
 Run from a project root.
 
   carol serve [port]                         open the local editor server (4173)
@@ -16,15 +16,19 @@ Run from a project root.
   carol playtest --list [--json]             list Ember Vale scenarios (Node.js 22+)
   carol new DIRECTORY                        copy a standalone project template
   carol scene list | get ID | move ID X Y    inspect and place entities
-  carol scene set ID KEY VALUE               edit a numeric or string property
+  carol scene set ID KEY VALUE               edit a property or enabled flag
+  carol scene on ID EVENT 'ACTIONS'          attach a JSON action list
+  carol scene off ID EVENT                   remove the event binding
+  carol scene patch 'CHANGES' [--dry-run]    apply partial entity updates by ID
   carol scene add 'JSON' | remove ID         change the scene
+  carol ai provider list|add|test|remove     manage local and hosted HTTP models
   carol ai plan "task"                       preview without calling an AI
   carol ai role PROVIDER "instructions"      save a role template for @saved
   carol ai scope PROVIDER PATH...|--reset    restrict accepted game edits
   carol ai project PROVIDER "task" [--review]  preview a provider's context
   carol ai memory [list|set|add|remove|clear]
   carol ai history [JOB [FILE]]              inspect local records
-  carol ai run "task" --manual|--live [--push] [--revise] [--pause]
+  carol ai run "task" --manual|--live [--push] [--revise] [--pause] [--local-only] [--stages N]
                [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
   carol ai assign PROVIDER MODE ROLE         choose or replace the current assignment
   carol ai proposal | approve                inspect or accept a lead's proposal
@@ -39,9 +43,9 @@ Run from a project root.
   carol publish OWNER/NAME [--public [--update]]
   carol doctor                               locate optional dependencies
 
-AI roles start unassigned. Choose gemini, chatgpt and claude in any order.
+AI roles start unassigned. Choose built-in CLIs or registered models in any order.
 MODE is edit or review. ROLE is quoted text or @saved. Repeat --step to queue work.
-Only --live starts external AI tools. --push sends commits to Git origin.
+Only --live and ai provider test call models. --push sends commits to Git origin.
 Publishing is a dry run unless --public is supplied. See README.md.
 )";
 int playtest(const carol::Args& args) {
@@ -67,7 +71,7 @@ int port(const carol::Args& args, int fallback) {
 void doctor() {
     std::cout << "Executable paths only; verify versions and sign-in separately.\n";
     const auto path = std::getenv("PATH");
-    for (auto tool : {"git", "gh", "gemini", "agy", "codex", "claude", "python3", "go", "clang++", "wasm-ld", "rustc", "node"}) {
+    for (auto tool : {"git", "gh", "gemini", "agy", "codex", "claude", "python3", "go", "clang++", "wasm-ld", "rustc", "node", "curl"}) {
         std::istringstream dirs(path ? path : "");
         std::string dir, match;
         while (std::getline(dirs, dir, ':')) {
@@ -85,7 +89,7 @@ int main(int argc, char** argv) {
         const std::string cmd = argc < 2 ? "--help" : argv[1];
         Args a(argv + (argc < 2 ? 1 : 2), argv + argc);
         if (cmd == "--help" || cmd == "-h" || cmd == "help") std::cout << help;
-        else if (cmd == "--version") std::cout << "Carol 0.3.0\n";
+        else if (cmd == "--version") std::cout << "Carol 0.4.0\n";
         else if (cmd == "doctor" && a.empty()) doctor();
         else if (cmd == "serve") { check_project(); return serve(port(a, 4173), false); }
         else if (cmd == "preview") { auto p = port(a, 4174); build_game(); return serve(p, true); }

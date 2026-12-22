@@ -1,6 +1,6 @@
 # Carol Engine
 
-C++17 のコマンドラインからゲームを編集、検証、配信する開発ツールです。Canvas 2D のランタイム、Smalltalk の System Browser に着想を得たエディター、3 つの AI を順番に動かす Git 連携を同梱しています。最初のプロジェクトはオリジナルの横スクロールゲーム **Ember Vale** です。
+**Carol 0.4.0** は、シーンに書いた仕掛けをそのまま遊べる Canvas 2D のゲーム開発ツールです。C++17 の CLI、Smalltalk の System Browser に着想を得たエディター、複数の AI に仕事を順番に渡せる Git 連携を同梱しています。最初のプロジェクトはオリジナルの横スクロールゲーム **Ember Vale** です。
 
 ![Ember Vale のゲーム画面。夕暮れの森を白いキツネが走る](docs/ember-vale.png)
 
@@ -25,9 +25,42 @@ make -j4
 
 [操作ガイドとショートカット](docs/editor.md) · [ゲームループ、物理、入力、描画、アセットの API](docs/runtime.md)
 
+## ランタンに触れたときの動きを変える
+
+`web/scene.json` では、オブジェクトに「いつ」「何に」「どんな変更をするか」を書きます。例えば、結晶を4個持ってランタンに触れると、キツネのジャンプ力を上げる仕掛けです。
+
+```sh
+./carol scene on camp activate '[{"minScore":4,"target":"fox","jump":460}]'
+./carol scene get camp
+```
+
+この例は標準の演出を置き換えます。エディターでも **Scene → Waystone → On activate → Add action** で編集できます。結晶から門を開くなど、複数の物体を一緒に設定するには `./carol scene patch` を使います。
+
+[6種類のイベントと5種類のアクション](docs/behaviors.md) · [htmx から取り入れた設計と参考資料](docs/design.md)
+
+## 使いたいモデルだけをつなぐ
+
+| 使い方 | 接続先 | できること |
+| --- | --- | --- |
+| 端末内の推論サーバー | Ollama、LM Studio、llama.cpp、vLLM、MLX LM、Docker Model Runner | 分担案、シーンの部分編集、シーンの点検 |
+| クラウド API | OpenAI Responses、Gemini、Claude Messages、Mistral などの Chat Completions 互換 API | 同上。各社のコーディングアプリは不要 |
+| コーディング CLI | Antigravity / Gemini CLI、Codex CLI、Claude Code | 分担案、ファイルの調査、許可した範囲内でのコードや素材の編集 |
+
+例えば Ollama が起動し、`qwen2.5-coder:7b` を導入済みの場合、次の2行で名前を登録し、1工程の計画をプレビューできます。ここでは推論しません。
+
+```sh
+./carol ai provider add local-fox ollama qwen2.5-coder:7b
+./carol ai plan 'ランタンに触れるとジャンプ力を上げる' --local-only --stages 1 \
+  --step local-fox edit 'camp の activate で fox の jump を 460 にする'
+```
+
+実際に試すには Git の作業ツリーを整理し、`plan` を `run` に替えて `--live` を追加します。HTTP 接続には curl を使います。`--local-only` は Carol からのモデル接続をループバックに絞ります。推論サーバー側の転送設定も確認してください。
+
+[モデル別のセットアップと API キー管理](docs/providers.md) · [担当ごとに渡す情報を選ぶ](docs/memory.md)
+
 ## AI の担当をその場で決める
 
-Carol 0.3.0 では **Gemini・ChatGPT・Claude の役割と実行順はすべて未定** で始まります。3 者が 1 工程ずつ、前の担当のコードを引き継ぎます。誰にでも、ゲームを変更する `edit` と、ゲームを変更せずに独立して検証する `review` を指定できます。
+**役割も実行順も未定** で始まります。工程数は既定で3つ。1つの登録名が担当できるのは1工程です。誰にでも、ゲームを変更する `edit` と、ゲームを変更せずに独立して検証する `review` を指定できます。
 
 Git のユーザー情報を設定し、初期コミットがある作業ツリーで未コミットの変更を整理してから始めます。
 
@@ -53,7 +86,7 @@ Git のユーザー情報を設定し、初期コミットがある作業ツリ�
 
 案を読んで採用するなら `./carol ai approve`、自分で決めるなら `./carol ai assign` で担当・モード・作業内容を指定します。`./carol ai resume --live` で作業を開始し、`--pause` で各工程の区切りに担当を見直せます。
 
-**外部送信**　`--live` では外部 CLI にコードや指示が渡り、利用枠の消費や課金が発生する場合があります。`--push` を加えると各工程の変更と報告を `origin` の専用ブランチへ送ります。main へのマージは手動です。
+**外部送信**　`--live` では選んだ CLI や API にコードやシーン、指示が渡り、利用枠の消費や課金が発生する場合があります。`--push` を加えると各工程の変更と報告を `origin` の専用ブランチへ送ります。main へのマージは手動です。
 
 [分担案・途中交代・手動テスト・復旧](docs/pipeline.md) · [共有ルールと担当別メモ](docs/memory.md)
 
@@ -109,6 +142,6 @@ Node.js 22 以降で、付属の Ember Vale を決められた手順で自動プ
 
 ## テスト
 
-`make test` は付属シーンを前提とした回帰テストです。C++17、GNU Make、Git 2.28 以降、Bash、Python 3.9 以降、Node.js 22 以降を使用します。追加コンパイラがない場合は該当するテストをスキップします。プログラムからの Git 操作は一時的なローカルリポジトリ、外部サービスは模擬 CLI で確認します。実際の AI 呼び出しや公開は行いません。
+`make test` は付属シーンを前提とした回帰テストです。C++17、GNU Make、Git 2.28 以降、Bash、Python 3.9 以降、Node.js 22 以降を使用します。追加コンパイラがない場合は該当するテストをスキップします。プログラムからの Git 操作は一時的なローカルリポジトリ、外部サービスは模擬 CLI と HTTP の模擬応答で確認します。curl があればループバックのテストサーバーにも実際に接続します。実際の AI 呼び出しや公開は行いません。
 
 独自シーンの検証は `./carol check` を使ってください。形式・参照ファイルのチェックと、ゲームが実際にクリア可能かどうかのプレイテストは別に行います。

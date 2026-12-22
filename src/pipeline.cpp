@@ -2,8 +2,9 @@
 #include "carol.hpp"
 #include "memory.hpp"
 #include "projection.hpp"
+#include "providers.hpp"
+#include "scene_model.hpp"
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cctype>
@@ -29,15 +30,14 @@ using std::string;
 
 const fs::path local = ".carol";
 const fs::path stateFile = local / "ai-job";
-const std::array<string, 3> providers{"Gemini", "ChatGPT", "Claude"};
-const std::array<string, 3> slugs{"gemini", "chatgpt", "claude"};
-const char* usage = R"(carol ai plan ["task"] [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
-carol ai role gemini|chatgpt|claude "instructions"
-carol ai scope gemini|chatgpt|claude PATH...|--reset
+const char* usage = R"(carol ai provider list|add|test|remove
+carol ai plan ["task"] [--local-only] [--stages N] [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
+carol ai role PROVIDER "instructions"
+carol ai scope PROVIDER PATH...|--reset
 carol ai project PROVIDER "task" [--review]
 carol ai memory [list|set|add|remove|clear]
 carol ai history [JOB [FILE]]
-carol ai run "task" [--live|--manual] [--push] [--revise] [--pause]
+carol ai run "task" [--live|--manual] [--local-only] [--stages N] [--push] [--revise] [--pause]
              [--lead PROVIDER | --step PROVIDER MODE ROLE ...]
 carol ai assign PROVIDER MODE ROLE
 carol ai proposal | approve
@@ -45,12 +45,14 @@ carol ai request | provide current|JOB REPORT | deny
 carol ai resume (--live|--manual) [--push]
 carol ai status | prompt | abandon
 
-Start unassigned. Pick gemini, chatgpt or claude in any order, once each.
+Start unassigned. Choose built-in CLIs or named profiles in any order, once each.
+--stages N sets the job length (default 3 or fewer if the roster is smaller).
+--local-only restricts the roster to loopback HTTP profiles, including planning.
 MODE is edit or review. ROLE can be free text or @saved for a user template.
 --lead requests a proposal. Only ai approve or ai assign schedules work.
 --pause stops between providers. --revise adds a follow-up after each review.
 REQUEST.txt pauses for one decision. Only provide releases a named report.
-Default: preview only. --live sends your task and project context to external CLIs.
+Default: preview only. --live sends the task and its context to the selected CLI or API.
 --manual waits for edits. --push publishes each checkpoint to origin on a new branch.
 )";
 
@@ -130,12 +132,6 @@ struct Lock {
 constexpr size_t reportLimit = 16 * 1024;
 const string legacyMessage = "finish this legacy job with Carol 0.1 or use ai abandon";
 
-int provider(const string& name) {
-    auto found = std::find(slugs.begin(), slugs.end(), name);
-    require(found != slugs.end(), "unknown provider: use gemini, chatgpt or claude");
-    return static_cast<int>(found - slugs.begin());
-}
-
 string encodeScope(const Args& scope) {
     string s;
     for (const auto& path : scope) s += path + "\n";
@@ -161,11 +157,35 @@ struct Step {
 };
 
 struct Schedule {
-    std::array<Step, 3> steps{{{0}, {1}, {2}}};
+    providers::Registry roster;
+    std::vector<Step> steps;
+    int limit = 3;
+    bool localOnly = false;
+
+    void init(providers::Registry source, bool local, int stages) {
+        if (local) source.localOnly();
+        roster = std::move(source);
+        localOnly = local;
+        const int available = static_cast<int>(roster.names.size());
+        limit = stages ? stages : std::min(3, available);
+        require(limit >= 1 && limit <= available, "stage count exceeds the available providers");
+        steps.clear();
+        for (int i = 0; i < available; ++i) steps.push_back({i});
+    }
+
+    string options() const {
+        string list;
+        for (const auto& name : roster.names) {
+            if (!list.empty()) list += ", ";
+            list += name;
+            if (roster.profiles.count(name)) list += " (scene only)";
+        }
+        return list;
+    }
 
     void set(int at, int who, const string& mode, const string& role) {
-        require(at >= 0 && at < 3 && (mode == "edit" || mode == "review"),
-                "choose up to three assignments with mode edit or review");
+        require(at >= 0 && at < limit && (mode == "edit" || mode == "review"),
+                "too many assignments or unsupported mode (use edit or review)");
         require(role.size() <= 4096 && role.find_first_not_of(" \r\n\t") != string::npos &&
                 role.find('\0') == string::npos, "provide 1..4096 bytes of role text");
         auto slot = steps.begin() + at;
@@ -177,8 +197,9 @@ struct Schedule {
         *slot = Step{who, mode, role};
     }
 
-    static Schedule parse(const string& text) {
+    std::vector<Step> parse(const string& text) const {
         Schedule plan;
+        plan.init(roster, localOnly, limit);
         std::istringstream lines(text);
         string line;
         int n = 0;
@@ -193,21 +214,25 @@ struct Schedule {
             require(bool(fields >> mode), "PLAN.txt needs PROVIDER MODE ROLE on each line");
             std::getline(fields >> std::ws, role);
             require(role != "@saved", "a proposal cannot access saved role templates");
-            plan.set(n++, provider(name), mode, role);
+            plan.set(n++, roster.index(name), mode, role);
         }
         require(n > 0, "PLAN.txt is empty");
-        return plan;
+        return plan.steps;
     }
 };
 
-string operatorRole(int who, const string& text) {
+string operatorRole(const string& name, const string& text) {
     if (text != "@saved") return text;
     require(!fs::is_symlink(local), "invalid .carol directory");
-    return read_file(local / ("role-" + slugs.at(who)), 4096);
+    return read_file(local / ("role-" + name), 4096);
 }
 
 struct Job : Schedule {
-    std::array<Args, 3> scopes;
+    std::vector<Args> scopes;
+    void setup(providers::Registry source, bool local = false, int stages = 0) {
+        init(std::move(source), local, stages);
+        scopes.resize(steps.size());
+    }
     string id, sha, task;
     int index = 0, lead = -1;
     bool push = false, revise = false, followup = false, legacy = false;
@@ -217,12 +242,20 @@ struct Job : Schedule {
     string response, proposal;
     string branch() const { return id.empty() ? "" : "carol/ai-" + id; }
     string path() const { return id.empty() ? "" : (local / ("ai-" + id)).string(); }
-    bool active() const { return !id.empty() && index < 3 && phase != "abandoned"; }
+    bool active() const { return !id.empty() && index < limit && phase != "abandoned"; }
     const Step& current() const { return steps.at(index); }
     int who() const { return planning ? lead : current().who; }
-    const string& slug() const { return slugs.at(who()); }
+    const string& slug() const { return roster.names.at(who()); }
+    bool http() const { return roster.profiles.count(slug()); }
+    Args allowedEdits() const {
+        if (!http()) return scopes[who()];
+        return {"web/scene.json"};
+    }
     bool independent() const { return !planning && current().mode == "review" && !followup; }
-    bool readOnly() const { return planning || (current().mode == "review" && !(revise && followup)); }
+    bool readOnly() const {
+        return planning || (current().mode == "review" && !(revise && followup)) ||
+               (http() && !scene_model::mayEdit(scopes[who()]));
+    }
     string stage() const {
         if (planning) return "plan-" + slug();
         if (!current().assigned()) return "";
@@ -243,19 +276,25 @@ struct Job : Schedule {
         out << "{\"id\":" << quote_json(id) << ",\"branch\":" << quote_json(branch())
             << ",\"worktree\":" << quote_json(view().string()) << ",\"checkout\":" << quote_json(path())
             << ",\"stage\":" << quote_json(active() ? stage() : "")
-            << ",\"lead\":" << quote_json(lead < 0 ? "" : slugs.at(lead))
+            << ",\"lead\":" << quote_json(lead < 0 ? "" : roster.names.at(lead))
+            << ",\"stages\":" << limit << ",\"localOnly\":" << (localOnly ? "true" : "false")
             << ",\"pause\":" << (pause ? "true" : "false")
             << ",\"phase\":" << quote_json(phase) << ",\"push\":" << (push ? "true" : "false")
             << ",\"revise\":" << (revise ? "true" : "false")
             << ",\"legacy\":" << (legacy ? "true" : "false")
             << ",\"head\":" << quote_json(sha) << ",\"steps\":[";
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < static_cast<int>(steps.size()); ++i) {
             const auto& s = steps[i];
             const bool selected = active() && (planning ? s.who == lead : i == index && s.assigned());
             string status = i < index ? "done" : selected ? phase : s.assigned() ? "pending" : "unassigned";
             string mode = selected && followup ? (revise ? "revise" : "followup") : s.mode;
-            if (i) out << ',';
-            out << "{\"provider\":" << quote_json(providers[s.who]) << ",\"role\":" << quote_json(s.role)
+            if (i == limit) out << "],\"alternatives\":[";
+            else if (i) out << ',';
+            const auto& name = roster.names[s.who];
+            auto profile = roster.profiles.find(name);
+            out << "{\"provider\":" << quote_json(roster.labels[s.who])
+                << ",\"driver\":" << quote_json(profile == roster.profiles.end() ? "cli" : profile->second.driver)
+                << ",\"role\":" << quote_json(s.role)
                 << ",\"mode\":" << quote_json(legacy ? "legacy" : mode)
                 << ",\"status\":" << quote_json(status) << ",\"scope\":[";
             for (size_t n = 0; n < scopes[s.who].size(); ++n)
@@ -269,9 +308,10 @@ struct Job : Schedule {
         std::ostringstream out;
         out << id << ' ' << sha << ' ' << index << ' ' << phase << ' ' << push << '\n'
             << std::quoted(task) << '\n';
+        if (!legacy) out << "v4 " << limit << ' ' << localOnly << ' ' << std::quoted(roster.encode()) << '\n';
         for (const auto& s : steps) out << std::quoted(s.role) << '\n';
         if (!legacy) {
-            out << "v3 " << revise << ' ' << followup << ' ' << std::quoted(response) << '\n';
+            out << "v4 " << revise << ' ' << followup << ' ' << std::quoted(response) << '\n';
             for (const auto& scope : scopes) out << std::quoted(encodeScope(scope)) << '\n';
             for (const auto& s : steps) out << s.who << ' ' << s.mode << '\n';
             out << lead << ' ' << pause << ' ' << planning << ' ' << migrated << ' '
@@ -282,7 +322,7 @@ struct Job : Schedule {
     }
 
     string context() const {
-        if (id.empty()) return readOnly() ? memory::review(slug()) : memory::project().at(who());
+        if (id.empty()) return readOnly() ? memory::review(slug()) : memory::project(slug());
         if (!readOnly()) return record(slug() + ".context.txt");
         if (!migrated) return record(slug() + ".review.context.txt");
         // v0.2 saved one independent context. Derive any newly assigned
@@ -299,12 +339,21 @@ struct Job : Schedule {
         require(!legacy, legacyMessage);
         require(planning || current().assigned(), "choose the next provider with ai assign");
         std::ostringstream out;
+        if (http()) {
+            const auto source = (id.empty() ? Path(".") : view()) / "web/scene.json";
+            require(!fs::is_symlink(source.parent_path()), "unsafe scene folder");
+            const bool canEdit = !readOnly();
+            return scene_model::prompt(task, planning ? "" : current().role,
+                planning ? record("planning.context.txt") : context(),
+                followup ? record(slug() + "-review.md") : "", response,
+                planning ? options() : "", limit, canEdit, read_file(source, max_scene_bytes));
+        }
         if (planning) {
             out << "Plan a serial Carol game project. Task: " << task
                 << "\nShared context:\n" << record("planning.context.txt")
                 << "\nInspect the current game. Write only PLAN.txt at the root (max 16 KiB)."
-                << "\nPropose 1 to 3 stages in order. One plain line per stage: PROVIDER MODE ROLE"
-                << "\nChoose each provider at most once from gemini, chatgpt, claude, in any order."
+                << "\nPropose 1 to " << limit << " stages in order. One plain line per stage: PROVIDER MODE ROLE"
+                << "\nChoose each provider at most once from " << options() << ", in any order."
                 << " You may include yourself. Leave undecided stages out."
                 << "\nMODE is edit or review (independent, read-only). ROLE is a concrete assignment"
                 << " in the user's language, at most 4096 bytes. No markup, commands or commentary."
@@ -313,7 +362,7 @@ struct Job : Schedule {
             return out.str();
         }
         const auto notes = context();
-        out << "Carol game project. Step " << index + 1 << "/3. " << providers[who()]
+        out << "Carol game project. Step " << index + 1 << "/" << limit << ". " << roster.labels[who()]
             << "\nRole: " << current().role << "\nTask: " << task;
         if (!notes.empty()) out << "\nProject context for this assignment:\n" << notes;
         if (independent())
@@ -339,31 +388,41 @@ struct Job : Schedule {
     }
 };
 
-Job load(bool current = true) {
+Job load(bool current = true, bool localOnly = false, int stages = 0) {
     Job job;
     if (fs::is_symlink(local)) throw std::runtime_error("invalid .carol directory");
     if (current && fs::exists(stateFile)) {
         require(!fs::is_symlink(stateFile), "invalid job file");
         std::ifstream in(stateFile);
         in >> job.id >> job.sha >> job.index >> job.phase >> job.push >> std::quoted(job.task);
+        in >> std::ws;
+        const bool v4 = in.peek() == 'v';
+        if (v4) {
+            string version, data;
+            int limit;
+            bool local;
+            require((in >> version >> limit >> local >> std::quoted(data)) && version == "v4" && limit > 0,
+                    "invalid job roster");
+            job.setup(providers::decode(data), local, limit);
+        } else job.setup({});
         for (auto& step : job.steps) in >> std::quoted(step.role);
-        require(in && job.index >= 0 && job.index <= 3 &&
+        require(in && job.index >= 0 && job.index <= job.limit &&
                 job.id.find_first_not_of("0123456789") == string::npos &&
                 job.sha.find_first_not_of("0123456789abcdef") == string::npos, "invalid AI state");
         require(!job.id.empty() && job.id.size() <= 32 && !job.sha.empty(), "invalid job ID");
         string version;
-        if (!(in >> version)) job.legacy = true;
-        else require((version == "v3" || version == "v2") &&
+        if (!(in >> version)) { require(!v4, "truncated job"); job.legacy = true; }
+        else require((v4 ? version == "v4" : version == "v3" || version == "v2") &&
                      (in >> job.revise >> job.followup >> std::quoted(job.response)), "invalid job projection");
         if (!job.legacy) for (auto& scope : job.scopes) {
             string text;
             require(bool(in >> std::quoted(text)), "missing job scope");
             scope = decodeScope(text);
         }
-        if (version == "v3") {
-            std::array<bool,3> seen{};
+        if (version == "v3" || v4) {
+            std::vector<bool> seen(job.steps.size());
             for (auto& step : job.steps) {
-                require((in >> step.who >> step.mode) && step.who >= 0 && step.who < 3 &&
+                require((in >> step.who >> step.mode) && step.who >= 0 && step.who < static_cast<int>(job.steps.size()) &&
                         !seen[step.who] && ((step.mode == "unassigned" && step.role.empty()) ||
                         ((step.mode == "edit" || step.mode == "review") && !step.role.empty())),
                         "invalid assignment in saved job");
@@ -371,8 +430,8 @@ Job load(bool current = true) {
             }
             require((in >> job.lead >> job.pause >> job.planning >> job.migrated
                         >> job.generation >> std::quoted(job.proposal)) &&
-                    job.lead >= -1 && job.lead < 3 && (!job.planning || (job.lead >= 0 && job.index == 0))
-                    && (!job.followup || (job.index < 3 && job.current().mode == "review")),
+                    job.lead >= -1 && job.lead < static_cast<int>(job.steps.size()) && (!job.planning || (job.lead >= 0 && job.index == 0))
+                    && (!job.followup || (job.index < job.limit && job.current().mode == "review")),
                     "invalid saved plan");
         } else {
             job.migrated = !job.legacy;
@@ -382,8 +441,9 @@ Job load(bool current = true) {
             require(!job.followup || job.index == 2, "invalid previous job");
         }
     } else {
-        for (size_t i = 0; i < slugs.size(); ++i) {
-            auto scope = local / ("scope-" + slugs[i]);
+        job.setup(providers::load(), localOnly, stages);
+        for (size_t i = 0; i < job.steps.size(); ++i) {
+            auto scope = local / ("scope-" + job.roster.names[i]);
             if (fs::exists(fs::symlink_status(scope))) job.scopes[i] = decodeScope(read_file(scope, 16384));
         }
     }
@@ -404,16 +464,16 @@ void start(Job& j) {
             "commit or stash changes before starting Carol AI");
     execute(".", {"git", "var", "GIT_AUTHOR_IDENT"});
     if (j.push) remote();
-    const auto contexts = memory::project();
     j.sha = execute(".", {"git", "rev-parse", "--verify", "HEAD"});
     j.id = std::to_string(std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count());
     require(!fs::exists(local / "history" / j.id), "history ID already exists");
     j.archive("task.txt", j.task);
-    for (size_t i = 0; i < contexts.size(); ++i) {
-        j.archive(slugs[i] + ".context.txt", contexts[i]);
-        j.archive(slugs[i] + ".review.context.txt", memory::review(slugs[i]));
-        j.archive(slugs[i] + ".scope.txt", encodeScope(j.scopes[i]));
+    for (size_t i = 0; i < j.roster.names.size(); ++i) {
+        const auto& name = j.roster.names[i];
+        j.archive(name + ".context.txt", memory::project(name));
+        j.archive(name + ".review.context.txt", memory::review(name));
+        j.archive(name + ".scope.txt", encodeScope(j.scopes[i]));
     }
     j.archive("planning.context.txt", memory::planning());
     execute(".", {"git", "worktree", "add", "-q", "-b", j.branch(), j.path(), j.sha});
@@ -429,7 +489,18 @@ void verify(const Job& j) {
 }
 
 void invoke(const Job& j, const string& p) {
-    if (j.slug() == "gemini") {
+    if (j.http()) {
+        const auto& config = j.roster.profiles.at(j.slug());
+        const auto current = providers::load();
+        auto it = current.profiles.find(j.slug());
+        require(it != current.profiles.end() && config.driver == it->second.driver &&
+                config.model == it->second.model && config.base == it->second.base &&
+                config.keyEnv == it->second.keyEnv,
+                "profile changed since job start; restore its configuration or reassign");
+        projection::inspect(j.path(), j.view(), {j.planning ? "PLAN.txt" : "REPORT.md"},
+                            j.readOnly(), j.allowedEdits());
+        scene_model::apply(j.view(), llm::generate(config, p), j.planning, j.readOnly(), j.allowedEdits());
+    } else if (j.slug() == "gemini") {
         const auto* cli = std::getenv("CAROL_GEMINI_CLI");
         if (!cli || string(cli) == "agy") {
             execute(j.view(), {"agy", "--mode", "accept-edits", "-p", p}, false);
@@ -459,7 +530,7 @@ void clean(const Job& j) {
 // Build the commit off-branch. A failed validation, hook, or copy leaves the
 // central checkout clean and the operator can correct the same stage view.
 string buildCommit(const Job& j, const Path& temp, const string& report) {
-    if (!j.readOnly()) projection::apply(temp, j.view(), j.scopes.at(j.who()));
+    if (!j.readOnly()) projection::apply(temp, j.view(), j.allowedEdits());
     validate_scene(read_file(temp / "web/scene.json", max_scene_bytes));
     const auto folder = temp / "handoff" / j.id;
     require(!fs::is_symlink(temp / "handoff") && !fs::is_symlink(folder),
@@ -485,7 +556,7 @@ string buildCommit(const Job& j, const Path& temp, const string& report) {
     execute(temp, add);
     execute(temp, {"git", "diff", "--cached", "--check"});
     execute(temp, {"git", "commit", "-q", "-m", "Carol " + std::to_string(j.index + 1)
-                     + "/3: " + providers[j.who()] + " handoff"});
+                     + "/" + std::to_string(j.limit) + ": " + j.roster.labels[j.who()] + " handoff"});
     return execute(temp, {"git", "rev-parse", "HEAD"});
 }
 
@@ -519,6 +590,9 @@ void prepare(const Job& j) {
 }
 
 void showManual(const Job& j) {
+    if (j.http())
+        std::cout << "For manual work, write " << (j.planning ? "PLAN.txt" : "REPORT.md (plain text)")
+                  << " in this view. For an HTTP request, resume --live. Model prompt follows.\n";
     std::cout << "Work in " << j.view().string() << "\n" << j.prompt()
               << "\n\nAfter editing run: carol ai resume --manual" << (j.push ? " --push" : "") << '\n';
 }
@@ -530,9 +604,10 @@ void answer(Job& j, const Args& a) {
     if (a[0] == "provide") {
         const auto from = a[1] == "current" ? j.id : a[1];
         const auto& file = a[2];
-        require(std::any_of(slugs.begin(), slugs.end(), [&](const string& name) {
-            return file == name + ".md" || file == name + "-review.md";
-        }), "select one named provider report");
+        auto name = file.substr(0, file.find('.'));
+        if (name.size() > 7 && name.compare(name.size()-7, 7, "-review") == 0) name.resize(name.size()-7);
+        require(providers::validName(name) && (file == name + ".md" || file == name + "-review.md"),
+                "select one named provider report");
         reply = "Approved reference data from " + from + "/" + file + ":\n"
               + checkedText(memory::lookup(from, file), reportLimit);
     }
@@ -551,7 +626,7 @@ void accept(Job& j) {
     if (j.planning) {
         projection::inspect(j.path(), view, {"PLAN.txt"}, true);
         const auto proposal = checkedText(read_file(view / "PLAN.txt", reportLimit), reportLimit);
-        Schedule::parse(proposal); // Validate now. Never act on a mutable working file later.
+        j.parse(proposal); // Validate now. Never act on a mutable working file later.
         j.proposal = proposal;
         j.archive("plan.txt", proposal);
         j.phase = "proposed";
@@ -560,7 +635,7 @@ void accept(Job& j) {
                   << "\nInspect with ai proposal. Choose ai approve or ai assign.\n";
         return;
     }
-    projection::inspect(j.path(), view, {"REPORT.md", "REQUEST.txt"}, j.readOnly(), j.scopes.at(j.who()));
+    projection::inspect(j.path(), view, {"REPORT.md", "REQUEST.txt"}, j.readOnly(), j.allowedEdits());
     const bool request = fs::exists(view / "REQUEST.txt");
     require(!request || (j.response.empty() && !j.followup), "only one request per stage");
     string report;
@@ -592,12 +667,13 @@ void advance(Job& j, bool live, bool acceptManual) {
     require(j.phase != "waiting", "history request pending: ai request, then ai provide or ai deny");
     std::cout << "Branch " << j.branch() << "  |  " << j.path() << '\n';
     const auto expected = j.push ? remote() : string{};
-    while (j.index < 3) {
+    while (j.index < j.limit) {
         if (!j.planning && !j.current().assigned()) {
             j.phase = "unassigned";
             j.save();
-            std::cout << "Step " << j.index + 1 << "/3 is unassigned. Candidates:";
-            for (int n = j.index; n < 3; ++n) std::cout << ' ' << slugs.at(j.steps[n].who);
+            std::cout << "Step " << j.index + 1 << "/" << j.limit << " is unassigned. Candidates:";
+            for (size_t n = j.index; n < j.steps.size(); ++n)
+                std::cout << ' ' << j.roster.names.at(j.steps[n].who);
             std::cout << "\nChoose with carol ai assign PROVIDER edit|review \"instructions\"\n";
             return;
         }
@@ -613,8 +689,8 @@ void advance(Job& j, bool live, bool acceptManual) {
                 if (live) {
                     j.phase = "running";
                     j.save();
-                    if (j.planning) std::cout << "Planning with " << providers[j.who()] << '\n';
-                    else std::cout << '[' << j.index + 1 << "/3] " << j.stage() << '\n';
+                    if (j.planning) std::cout << "Planning with " << j.roster.labels[j.who()] << '\n';
+                    else std::cout << '[' << j.index + 1 << "/" << j.limit << "] " << j.stage() << '\n';
                     invoke(j, j.prompt());
                 }
                 accept(j);
@@ -640,16 +716,16 @@ void advance(Job& j, bool live, bool acceptManual) {
             require(execute(j.path(), {"git", "ls-remote", "--exit-code", "origin", ref}) ==
                     j.sha + "\t" + ref, "remote checkpoint mismatch");
         }
-        std::cout << providers[j.who()] << "  " << j.sha << '\n';
+        std::cout << j.roster.labels[j.who()] << "  " << j.sha << '\n';
         ++j.index;
         j.followup = false;
         if (j.pause) live = false;
         j.response.clear();
-        j.phase = j.index == 3 ? "done" : "pending";
+        j.phase = j.index == j.limit ? "done" : "pending";
         j.save();
         acceptManual = false;
     }
-    std::cout << "Review changes: git diff " << j.sha << "~3.." << j.sha << '\n';
+    std::cout << "Review changes: git diff " << j.sha << "~" << j.limit << ".." << j.sha << '\n';
 }
 
 void assign(Job& j, const Args& a) {
@@ -660,10 +736,9 @@ void assign(Job& j, const Args& a) {
     const auto oldView = j.view();
     if (a[0] == "approve") {
         require(j.planning && j.phase == "proposed", "no proposal to approve");
-        j.steps = Schedule::parse(j.proposal).steps;
+        j.steps = j.parse(j.proposal);
     } else {
-        int who = provider(a[1]);
-        j.set(j.index, who, a[2], operatorRole(who, a[3]));
+        j.set(j.index, j.roster.index(a[1]), a[2], operatorRole(a[1], a[3]));
     }
     j.planning = j.followup = false;
     j.proposal.clear();
@@ -699,6 +774,7 @@ int pipeline(const std::vector<std::string>& a) {
             std::cout << j.prompt() << '\n';
             return 0;
         }
+        if (a[0] == "provider") { Lock lock; return providers::command(Args(a.begin()+1, a.end())); }
         if (a[0] == "history") return memory::history(Args(a.begin() + 1, a.end()));
         if (a[0] == "memory") {
             Lock lock;
@@ -719,7 +795,7 @@ int pipeline(const std::vector<std::string>& a) {
         if (a[0] == "project" && (a.size() == 3 || (a.size() == 4 && a[3] == "--review"))) {
             require(!a[2].empty() && a[2].size() <= 16384, usage);
             Job j = load(false);
-            j.set(0, provider(a[1]), a.size() == 4 ? "review" : "edit", "(preview only, not assigned)");
+            j.set(0, j.roster.index(a[1]), a.size() == 4 ? "review" : "edit", "(preview only, not assigned)");
             j.task = a[2];
             std::cout << j.prompt() << '\n';
             return 0;
@@ -738,7 +814,8 @@ int pipeline(const std::vector<std::string>& a) {
         }
         if (a[0] == "scope" && a.size() >= 3) {
             Lock lock;
-            const auto& name = slugs[provider(a[1])];
+            providers::load().index(a[1]);
+            const auto& name = a[1];
             Args paths(a.begin() + 2, a.end());
             if (paths == Args{"--reset"}) paths.clear();
             projection::validate_scope(paths);
@@ -749,7 +826,8 @@ int pipeline(const std::vector<std::string>& a) {
         if (a[0] == "role" && a.size() == 3) {
             Lock lock;
             require(!a[2].empty() && a[2].size() <= 4096, "provide 1..4096 bytes of role text");
-            const auto& s = slugs[provider(a[1])];
+            providers::load().index(a[1]);
+            const auto& s = a[1];
             write_atomic(local / ("role-" + s), a[2]);
             std::cout << "Saved " << s << " role template. Use @saved to select it.\n";
             return 0;
@@ -767,8 +845,10 @@ int pipeline(const std::vector<std::string>& a) {
         const bool plan = a[0] == "plan";
         require(resume || plan || (a[0] == "run" && a.size() >= 2), usage);
         bool live = false, manual = false, push = false, revise = false, pause = false;
-        int lead = -1, count = 0;
-        Schedule requested;
+        int stages = 0;
+        bool localOnly = false;
+        string lead;
+        std::vector<Args> requested;
         string task;
         for (size_t i = 1; i < a.size(); ++i) {
             if (!plan && a[i] == "--live") live = true;
@@ -776,13 +856,19 @@ int pipeline(const std::vector<std::string>& a) {
             else if (!plan && a[i] == "--push") push = true;
             else if (!resume && a[i] == "--revise") revise = true;
             else if (!resume && a[i] == "--pause") pause = true;
-            else if (!resume && a[i] == "--lead" && i + 1 < a.size()) {
-                require(lead == -1 && count == 0, "choose one lead or explicit steps");
-                lead = provider(a[++i]);
+            else if (!resume && a[i] == "--local-only") localOnly = true;
+            else if (!resume && a[i] == "--stages" && i+1 < a.size()) {
+                const auto& n = a[++i];
+                require(!stages && !n.empty() && n.size() <= 2 &&
+                        n.find_first_not_of("0123456789") == string::npos && std::stoi(n) > 0,
+                        "expected a positive stage count");
+                stages = std::stoi(n);
+            } else if (!resume && a[i] == "--lead" && i + 1 < a.size()) {
+                require(lead.empty() && requested.empty() && !a[i+1].empty(), "choose one lead or explicit steps");
+                lead = a[++i];
             } else if (!resume && a[i] == "--step" && i + 3 < a.size()) {
-                require(lead == -1, "choose one lead or explicit steps");
-                int who = provider(a[i+1]);
-                requested.set(count++, who, a[i+2], operatorRole(who, a[i+3]));
+                require(lead.empty(), "choose one lead or explicit steps");
+                requested.push_back({a[i+1], a[i+2], a[i+3]});
                 i += 3;
             } else if (!resume && task.empty() && a[i].rfind("--", 0) != 0) task = a[i];
             else throw std::runtime_error(usage);
@@ -790,14 +876,16 @@ int pipeline(const std::vector<std::string>& a) {
         require(!(manual && live) && (resume || plan || !task.empty()) && task.size() <= 16384, usage);
         if (!live && !manual) require(!resume && !push, usage);
         Lock lock;
-        Job j = load(resume);
+        Job j = load(resume, localOnly, stages);
         if (resume) {
             require(j.active(), "no active job");
             require(j.push == push, "repeat the same --push setting as the original job");
         } else {
-            j.steps = requested.steps;
-            j.lead = lead;
-            j.planning = lead >= 0;
+            int count = 0;
+            for (const auto& step : requested)
+                j.set(count++, j.roster.index(step[0]), step[1], operatorRole(step[0],step[2]));
+            j.lead = lead.empty() ? -1 : j.roster.index(lead);
+            j.planning = j.lead >= 0;
             j.pause = pause;
             j.revise = revise;
             j.push = push;

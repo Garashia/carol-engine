@@ -8,13 +8,60 @@ export function overlaps(a, b) {
          a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+// The editor, the bundled player and custom scenes share this vocabulary.
+// An action is data. Never interpret an expression, URL, or arbitrary property path.
+export const behaviorEvents = Object.freeze({shard:'collect',checkpoint:'activate',
+  platform:'land',player:'respawn',goal:'enter',spikes:'hit'});
+
+export function validateBehaviors(scene) {
+  const ids=new Map(scene.entities.map(e=>[e.id,e]));
+  const record=x=>x!==null && typeof x==='object' && !Array.isArray(x);
+  const between=(n,lo,hi)=>Number.isFinite(n) && n>=lo && n<=hi;
+  for (const owner of scene.entities) {
+    const fail=reason=>{ throw Error(owner.id+': '+reason); };
+    if ('enabled' in owner && (owner.type==='player' || typeof owner.enabled!=='boolean'))
+      fail('enabled must be a boolean on a non-player');
+    if (!('on' in owner)) continue;
+    if (!record(owner.on)) fail('expected an on object');
+    for (const [event,actions] of Object.entries(owner.on)) {
+      if (event!==behaviorEvents[owner.type]) fail('invalid event '+event+' for '+owner.type);
+      if (!Array.isArray(actions) || !between(actions.length,1,8)) fail('expected 1..8 actions');
+      for (const a of actions) {
+        if (!record(a)) fail('expected an action object');
+        const target='target' in a ? ids.get(a.target) : owner;
+        if (!target) fail('unknown target '+a.target);
+        if ('minScore' in a && !(Number.isInteger(a.minScore) && between(a.minScore,0,2000)))
+          fail('minScore must be an integer in 0..2000');
+        const keys=Object.keys(a).filter(k=>k!=='target' && k!=='minScore');
+        if (keys.length!==1) fail('expected exactly one action');
+        const key=keys[0], value=a[key];
+        switch (key) {
+          case 'burst':
+            if (typeof value!=='string' || !/^#[a-fA-F0-9]{6}$/.test(value)) fail('expected #RRGGBB');
+            break;
+          case 'tone':
+            if (!between(value,80,2000)) fail('tone must be in 80..2000 Hz');
+            break;
+          case 'enabled':
+            if (target.type==='player' || typeof value!=='boolean') fail('cannot set enabled on '+target.id);
+            break;
+          case 'speed': case 'jump':
+            if (target.type!=='player' || !between(value,1,3000)) fail(key+' needs a player and 1..3000');
+            break;
+          default: fail('unknown action '+key);
+        }
+      }
+    }
+  }
+}
+
 // Integrate a body against fixed platforms. The y sweep prevents a fast fall
 // from crossing a thin ledge. A one-way platform only catches falling bodies.
 export function moveBody(body, platforms, dt) {
   const oldX = body.x;
   body.x += body.vx * dt;
   for (const p of platforms) {
-    if (p.oneWay || body.y + body.h <= p.y || body.y >= p.y + p.h) continue;
+    if (p.enabled===false || p.oneWay || body.y + body.h <= p.y || body.y >= p.y + p.h) continue;
     if (oldX + body.w <= p.x && body.x + body.w > p.x) {
       body.x = p.x - body.w;
       body.vx = 0;
@@ -26,17 +73,20 @@ export function moveBody(body, platforms, dt) {
   const oldY = body.y;
   body.y += body.vy * dt;
   body.grounded = false;
+  let support;
   for (const p of platforms) {
-    if (body.x + body.w <= p.x || body.x >= p.x + p.w) continue;
+    if (p.enabled===false || body.x + body.w <= p.x || body.x >= p.x + p.w) continue;
     if (oldY + body.h <= p.y && body.y + body.h >= p.y && body.vy >= 0) {
       body.y = p.y - body.h;
       body.vy = 0;
       body.grounded = true;
+      support = p;
     } else if (!p.oneWay && oldY >= p.y + p.h && body.y <= p.y + p.h && body.vy < 0) {
       body.y = p.y + p.h;
       body.vy = 0;
     }
   }
+  return support;
 }
 
 export class GameLoop {

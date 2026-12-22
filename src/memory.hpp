@@ -6,6 +6,7 @@ namespace carol::memory {
 // Indexed by provider (Gemini, ChatGPT, Claude), independent of execution order.
 using Context = std::array<std::string, 3>;
 Context project();
+std::string project(const std::string& slug);
 // Independent review omits decisions and prior failures for any reviewer.
 std::string review(const std::string& slug);
 // Before assignments, only shared specifications, tasks and interfaces apply.

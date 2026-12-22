@@ -1,5 +1,5 @@
 // Ember Vale • a small platformer built from Carol's Canvas primitives.
-import { GameLoop, Input, Camera, Particles, Sound, Sprite, clamp, overlaps, moveBody } from './engine.js';
+import { GameLoop, Input, Camera, Particles, Sound, Sprite, clamp, overlaps, moveBody, validateBehaviors } from './engine.js';
 import { loadExtensions } from './extensions.js';
 
 const W = 640, H = 360;
@@ -322,6 +322,7 @@ const fireflies = (() => {
 })();
 
 export function createGame(canvas, scene, options = {}) {
+  validateBehaviors(scene);
   canvas.width=W;
   canvas.height=H;
   const ctx=canvas.getContext('2d');
@@ -334,7 +335,7 @@ export function createGame(canvas, scene, options = {}) {
   const sound=new Sound();
   const particles=new Particles();
   const loop=new GameLoop(update,render);
-  let entities, platforms, player, spawn, checkpoint, score, total, time, deaths;
+  let entities, targets, platforms, player, spawn, checkpoint, score, total, time, deaths;
   const cliffs=new Map();
   let facing, grace, buffered, status, collected, speed, jump;
   let extensions=[], loaded=false, destroyed=false, extensionError=null;
@@ -360,7 +361,8 @@ export function createGame(canvas, scene, options = {}) {
     checkpoint=null;
     facing=1;
     collected=new Set();
-    entities=scene.entities.map(e=>({...e}));
+    entities=scene.entities.map(e=>e.on ? structuredClone(e) : {...e});
+    targets=new Map(entities.map(e=>[e.id,e]));
     platforms=entities.filter(e=>e.type==='platform');
     total=entities.filter(e=>e.type==='shard').length;
     player=entities.find(e=>e.type==='player') ?? {x:32,y:20,w:38,h:32};
@@ -392,6 +394,21 @@ export function createGame(canvas, scene, options = {}) {
     render();
   }
 
+  // Only the current run changes. Ordered actions do not dispatch other events.
+  function trigger(owner,event) {
+    const actions=owner.on?.[event];
+    if (!actions) return;
+    for (const a of actions) {
+      if (score<(a.minScore??0)) continue;
+      const target=targets.get(a.target??owner.id);
+      if ('enabled' in a) target.enabled=a.enabled;
+      else if ('speed' in a) player.speed=speed=a.speed;
+      else if ('jump' in a) player.jump=jump=a.jump;
+      else if ('burst' in a) particles.emit(target.x+target.w/2,target.y+target.h/2,a.burst,22);
+      else if ('tone' in a) sound.tone(a.tone,.18);
+    }
+  }
+
   function respawn() {
     deaths++;
     sound.tone(240,.25,'triangle',68);
@@ -399,6 +416,7 @@ export function createGame(canvas, scene, options = {}) {
     camera.lookAt(player.x-W*.36,player.y-H*.55,scene);
     grace=buffered=0;
     particles.emit(player.x+player.w/2,player.y+player.h/2,'#ffd6bb',20);
+    trigger(player,'respawn');
   }
 
   function update(dt) {
@@ -436,29 +454,36 @@ export function createGame(canvas, scene, options = {}) {
     }
     player.vy=Math.min(player.vy+frame.gravity*dt,670);
     const wasGrounded=player.grounded;
-    moveBody(player,platforms,dt);
+    const support=moveBody(player,platforms,dt);
     player.x=clamp(player.x,0,scene.width-player.w);
-    if(!wasGrounded && player.grounded) {
+    if(!wasGrounded && support) {
       particles.emit(player.x+player.w/2,player.y+player.h,'#ffda7a',5);
+      trigger(support,'land');
     }
     if(player.y>scene.height) respawn();
     for(const e of entities) {
-      if(!overlaps(player,e)) continue;
+      if(e.enabled===false || !overlaps(player,e)) continue;
       if(e.type==='shard' && !collected.has(e.id)) {
         collected.add(e.id);
         score++;
         particles.emit(e.x+e.w/2,e.y+e.h/2,'#fff9a6',18);
         sound.tone(590+score*53,.17,'sine',1200+score*71);
+        trigger(e,'collect');
       } else if(e.type==='checkpoint' && checkpoint!==e.id) {
         checkpoint=e.id;
         spawn={x:e.x+(e.w-player.w)/2,y:e.y+e.h-player.h};
         sound.tone(450,.38,'sine',900);
         particles.emit(e.x+e.w/2,e.y+e.h/2,'#abffde',25);
-      } else if(e.type==='spikes') respawn();
+        trigger(e,'activate');
+      } else if(e.type==='spikes') {
+        trigger(e,'hit');
+        respawn();
+      }
       else if(e.type==='goal') {
         status='won';
         input.clear();
         sound.tone(440,.65,'sine',1320);
+        trigger(e,'enter');
         break;
       }
     }
@@ -479,7 +504,7 @@ export function createGame(canvas, scene, options = {}) {
     ctx.save();
     ctx.translate(-x,-y);
     for(const p of platforms) {
-      if(p.x>x+W+8 || p.x+p.w<x-8) continue;
+      if(p.enabled===false || p.x>x+W+8 || p.x+p.w<x-8) continue;
       // Keep cached canvases small even when a platform spans the world.
       const width=Math.min(1024, Math.ceil(p.w)), key=width+'x'+p.h;
       if(!cliffs.has(key)) {
@@ -493,7 +518,7 @@ export function createGame(canvas, scene, options = {}) {
       }
     }
     for(const e of entities) {
-      if(e.x>x+W+50 || e.x+e.w<x-50) continue;
+      if(e.enabled===false || e.x>x+W+50 || e.x+e.w<x-50) continue;
       if(e.type==='shard' && !collected.has(e.id)) jewel(ctx,e,time);
       if(e.type==='checkpoint') lantern(ctx,e,checkpoint===e.id);
       if(e.type==='goal') arch(ctx,e,time);
@@ -535,7 +560,7 @@ export function createGame(canvas, scene, options = {}) {
   }
   reset();
   return {ready,play,pause,reset,destroy,getState,render,
-    setScene(next) {scene=next; reset();},
+    setScene(next) {validateBehaviors(next); scene=next; reset();},
     lookAt(x) { camera.lookAt(x,camera.y,scene); render(); },
     setMuted(value) { sound.muted=!!value; if(!value && status==='playing') sound.unlock(); }
   };

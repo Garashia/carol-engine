@@ -155,6 +155,11 @@ game reset.</pre>
     <p>担当と順番はジョブごとに決めます。候補を選ぶと、編集または独立レビューの指名例が表示されます。コマンドはプロジェクト直下のターミナルで実行します。</p>
     <p>自分で順番に指名する場合、最初に一度だけ実行します。</p>
     <pre>./carol ai run '月夜のステージを作る' --manual</pre>
+    <h4>ローカルモデルを追加する</h4>
+    <p>Ollama を起動し、導入済みモデルの名前を指定します。登録後に AI Pipeline を更新してください。進行中のジョブには次回から反映されます。</p>
+    <pre>./carol ai provider add local-fox ollama qwen2.5-coder:7b
+./carol ai plan 'ランタンを調整する' --local-only --stages 1</pre>
+    <p>接続名を選ぶと指名例が表示されます。上の2行はモデルに送信しません。<code>--live</code> は実際に推論を依頼します。</p>
     <div id="roleNotes"></div>
     <h4>最初の AI に分担案を頼む</h4>
     <p>新しいジョブで外部 AI を起動する例です。<code>--lead</code> には任意の候補を指定できます。提案を確認してから、採用する場合だけ <code>ai approve</code> で承認します。</p>

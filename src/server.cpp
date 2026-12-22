@@ -118,7 +118,7 @@ void handle(int fd, int port, bool preview) {
     guard(host == "127.0.0.1" + suffix || host == "localhost" + suffix, "403 Forbidden", "Loopback only");
     guard(!h.count("transfer-encoding"));
     const string uri = decode(request.substr(0, request.find('?')));
-    if (!preview && uri == "/api/scene" && method == "PUT") {
+    if (!preview && uri == "/api/scene" && (method == "PUT" || method == "PATCH")) {
         guard(h["origin"] == "http://" + host, "403 Forbidden", "Expected same-origin request");
         auto type = lower(h["content-type"]);
         guard(type.substr(0, type.find(';')) == "application/json", "415 Unsupported Media Type", "JSON required");
@@ -129,10 +129,18 @@ void handle(int fd, int port, bool preview) {
         while (raw.size() < end+4+length) receive();
         auto bytes = raw.substr(end+4, length);
         guard(!fs::is_symlink("web"), "403 Forbidden", "Unsafe root");
-        if (h.count("if-match"))
-            guard(etag(read_file("web/scene.json", max_scene_bytes)) == h["if-match"],
+        guard(method != "PATCH" || h.count("if-match"),
+              "428 Precondition Required", "PATCH requires the current scene ETag");
+        string before;
+        if (h.count("if-match")) {
+            before = read_file("web/scene.json", max_scene_bytes);
+            guard(etag(before) == h["if-match"],
                   "412 Precondition Failed", "Scene changed on disk. Export your edits before reloading.");
-        try { validate_scene(bytes); }
+        }
+        try {
+            if (method == "PATCH") bytes = patch_scene(before, bytes);
+            else validate_scene(bytes);
+        }
         catch (const std::exception& e) { throw ClientError{"422 Unprocessable Content", e.what()}; }
         write_atomic("web/scene.json", bytes);
         respond(fd, "200 OK", "{\"ok\":true}", "application/json", etag(bytes));

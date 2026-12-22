@@ -127,6 +127,7 @@ function validate(s) {
   if (s.entities.filter(o=>o.type==='player').length !== 1 || s.entities.filter(o=>o.type==='goal').length !== 1) {
     throw Error('Expected exactly one player and one goal');
   }
+  engine.validateBehaviors(s);
 }
 
 const snapshot = () => ({scene:structuredClone(scene),id});
@@ -177,6 +178,8 @@ function refresh() {
 }
 function select(target, center = false) {
   if (!idle()) game.reset();
+  openRule = -1;
+  $('fields').scrollTop=0;
   id = target;
   folded.delete(selected().type);
   drawTree();
@@ -236,6 +239,12 @@ function drawTree() {
       const button = row(obj.name,kind,id===obj.id,()=>select(obj.id));
       button.className = objects.length > 1 ? 'node child' : 'node';
       button.title = obj.id;
+      if (obj.enabled===false) {button.classList.add('inactive'); button.title+=' · Disabled';}
+      const event=engine.behaviorEvents[kind];
+      if (obj.on?.[event]) {
+        button.append(icon('motion','event-badge'));
+        button.title+=' · On '+event;
+      }
       tree.append(button);
     }
   }
@@ -290,12 +299,130 @@ function inspect() {
   if (obj === scene) category('World','scene',[['Width',['width'],'px'],['Gravity',['gravity'],'px/s²']]);
   else category('Transform','transform',[['Position',['x','y']],['Size',['w','h']]]);
   if (kind==='player') category('Movement','motion',[['Speed',['speed'],'px/s'],['Jump',['jump'],'px/s']]);
+  if (obj!==scene) container.append(behaviorPanel(obj));
 }
+
+let openRule=-1;
+function behaviorPanel(obj) {
+  const event=engine.behaviorEvents[obj.type], actions=obj.on?.[event]??[];
+  const block=el('div',undefined,'category behaviors');
+  const heading=el('h4','On '+event);
+  heading.prepend(icon('motion'));
+  block.append(heading);
+  function control(tag,label,fn) {
+    const input=el(tag);
+    input.setAttribute('aria-label',label);
+    input.addEventListener('change',action(()=>{
+      if (obj===selected()) modify(()=>fn(input));
+    }));
+    if (tag==='input') input.addEventListener('keydown',e=>{
+      if (e.key==='Enter') input.blur();
+    });
+    return input;
+  }
+  if (obj.type!=='player') {
+    const label=el('label','Enabled');
+    const check=control('input','Enabled at start',c=>{obj.enabled=c.checked;});
+    check.type='checkbox';
+    check.checked=obj.enabled!==false;
+    label.title='初期状態の表示と当たり判定';
+    label.prepend(check);
+    heading.append(label);
+  }
+  const player=scene.entities.find(e=>e.type==='player');
+  const goal=scene.entities.find(e=>e.type==='goal');
+  const presets={
+    burst:{burst:obj.type==='shard'?'#ffaace':'#74c5ff'},
+    tone:{tone:obj.type==='goal'?880:660},
+    speed:{target:player.id,speed:220},
+    jump:{target:player.id,jump:460},
+    enabled:obj===player ? {target:goal.id,enabled:true} : {enabled:false}
+  };
+  const names={burst:'Burst',tone:'Tone',speed:'Speed',jump:'Jump',enabled:'Enabled'};
+  const reveal=()=>$('fields').querySelector('.rule.expanded')?.scrollIntoView({block:'nearest'});
+  const add=control('select','Add action on '+event,c=>{
+    if (!Object.hasOwn(presets,c.value)) return;
+    obj.on={[event]:[...actions,presets[c.value]]};
+    openRule=actions.length;
+  });
+  add.addEventListener('change',reveal);
+  add.append(new Option('＋ Add action   ·   '+actions.length+'/8',''));
+  add.disabled=actions.length>=8;
+  for (const [key,name] of Object.entries(names)) {
+    const hint=key==='speed'||key==='jump'?' · #'+player.id:'';
+    add.append(new Option(name+hint,key));
+  }
+  block.append(add);
+  actions.forEach((a,i)=>{
+    const key=Object.keys(names).find(k=>Object.hasOwn(a,k));
+    const card=el('div',undefined,i===openRule?'rule expanded':'rule');
+    const head=el('div',undefined,'rule-head');
+    const toggle=el('button'), remove=el('button');
+    toggle.setAttribute('aria-expanded',String(i===openRule));
+    const value=key==='enabled' ? (a.enabled?'On':'Off') : a[key]+(key==='tone'?' Hz':'');
+    const title=names[key]+' '+value;
+    const summary=el('span',title);
+    if (key==='burst') summary.style.borderLeftColor=a.burst;
+    if (a.target && a.target!==obj.id) summary.append(el('code','→ #'+a.target));
+    toggle.append(icon(i===openRule?'down':'right'),summary);
+    if (a.minScore) toggle.append(el('small','≥ '+a.minScore));
+    toggle.title=title+' · #'+(a.target??obj.id);
+    toggle.addEventListener('click',()=>{openRule=i===openRule?-1:i;inspect();reveal();});
+    remove.title='Remove action '+(i+1);
+    remove.setAttribute('aria-label',remove.title);
+    remove.append(icon('close'));
+    remove.addEventListener('click',action(()=>modify(()=>{
+      actions.splice(i,1);
+      if (!actions.length) delete obj.on;
+      openRule=-1;
+    })));
+    head.append(toggle,remove);
+    card.append(head);
+    block.append(card);
+    if (i!==openRule) return;
+    function field(name,input) {
+      const row=el('label',name);
+      row.append(input); card.append(row);
+    }
+    if (key==='enabled') {
+      const input=control('select','Enabled value',c=>{a.enabled=c.value==='true';});
+      input.append(new Option('On','true'),new Option('Off','false'));
+      input.value=String(a.enabled);
+      field('Value',input);
+    } else {
+      const input=control('input',names[key]+' value',c=>{a[key]=key==='burst'?c.value:c.valueAsNumber;});
+      input.type=key==='burst'?'color':'number';
+      input.value=a[key];
+      field(key==='tone'?'Hz':key==='burst'?'Color':'px/s',input);
+    }
+    if (key==='burst' || key==='enabled') {
+      const target=control('select','Action target',c=>{
+        if (c.value===obj.id) delete a.target;
+        else a.target=c.value;
+      });
+      for (const e of scene.entities) {
+        if (key==='enabled' && e===player) continue;
+        target.append(new Option('#'+e.id+(e===obj?' (self)':''),e.id));
+      }
+      target.value=a.target??obj.id;
+      field('Target',target);
+    } else if (key!=='tone') field('Target',el('code','#'+player.id));
+    const threshold=control('input','Minimum score',c=>{
+      if (!c.value && !c.validity.badInput) delete a.minScore;
+      else a.minScore=c.valueAsNumber;
+    });
+    threshold.type='number'; threshold.min=0; threshold.max=2000;
+    threshold.placeholder='0'; threshold.value=a.minScore??'';
+    field('Score ≥',threshold);
+  });
+  return block;
+}
+
 function createObject(kind,copy) {
   const [w,h] = defaults[kind];
   let count = 1;
   while (scene.entities.some(e => e.id === kind+count)) count++;
-  const obj = copy ? {...copy, name:copy.name.slice(0,74)+' copy', x:Math.min(scene.width-copy.w,copy.x+16)} :
+  const obj = copy ? {...structuredClone(copy), name:copy.name.slice(0,74)+' copy', x:Math.min(scene.width-copy.w,copy.x+16)} :
     {type:kind,name:types[kind]+' '+count,x:Math.round(game.getState().cameraX+320-w/2),y:180,w,h};
   obj.id = kind+count;
   folded.delete(kind);
@@ -540,6 +667,25 @@ $('file').onchange=async e=>{
   } catch(error) { notice(error.message,true); }
   finally {e.target.value='';}
 };
+// A property edit sends just the affected IDs. Structural edits and imports
+// can change the world or the entity list, so retain full-document saves.
+function sceneChanges(before,after) {
+  const {entities:old,...a}=before, {entities:current,...b}=after;
+  if (JSON.stringify(a)!==JSON.stringify(b) || old.length!==current.length) return null;
+  const patch=[];
+  const allowed=new Set(['name','x','y','w','h','on','enabled','speed','jump']);
+  for (let i=0;i<old.length;++i) {
+    const prev=old[i], entity=current[i], change={id:entity.id};
+    if (prev.id!==entity.id || Object.keys(prev).some(k=>!Object.hasOwn(entity,k))) return null;
+    for (const [key,value] of Object.entries(entity)) {
+      if (JSON.stringify(prev[key])===JSON.stringify(value)) continue;
+      if (!allowed.has(key)) return null;
+      change[key]=value;
+    }
+    if (Object.keys(change).length>1) patch.push(change);
+  }
+  return patch;
+}
 on('save',async()=>{
   if (!sceneAPI) { download(); return; }
   $('save').disabled=true;
@@ -547,14 +693,17 @@ on('save',async()=>{
   try {
     const headers={'Content-Type':'application/json'};
     if (etag) headers['If-Match']=etag;
-    const response=await fetch('./api/scene',{method:'PUT',headers,body});
+    const patch=etag && saved ? sceneChanges(JSON.parse(saved),scene) : null;
+    const response=await fetch('./api/scene',{
+      method:patch?'PATCH':'PUT',headers,body:patch?JSON.stringify(patch):body
+    });
     if (response.status===412) throw Error('別の変更があります。編集内容を Export し、再読み込みしてください。');
     const result=await response.json();
     if (!response.ok || !result.ok) throw Error(result.error || 'Save failed');
     saved=body;
     etag=response.headers?.get?.('ETag');
     historyState();
-    notice('Saved scene.json');
+    notice(patch?.length?'Saved · '+patch.map(e=>'#'+e.id).slice(0,3).join(', ')+(patch.length>3?' …':''):'Saved scene.json');
   } catch(error) { notice(error.message,true); }
   finally {$('save').disabled=false;}
 });
@@ -597,13 +746,13 @@ async function pipeline(requested=false) {
     const result=await fetch('./api/pipeline',{cache:'no-store'});
     if (!result.ok) throw Error('No local pipeline');
     const state=await result.json();
-    if (!Array.isArray(state.steps) || state.steps.length!==candidates.length ||
-        !candidates.every(name=>state.steps.some(step=>step.provider===name))) throw Error('Invalid pipeline');
+    steps=[...state.steps,...(state.alternatives||[])];
+    if (!steps.length || steps.some(s=>typeof s.provider!=='string' || !/^[a-z][a-z0-9-]{0,31}$/i.test(s.provider)))
+      throw Error('Invalid pipeline');
     sceneAPI=true;
-    steps=state.steps;
     phase=state.phase;
     lead=state.lead;
-    info=[phase,state.branch,phaseNotes[phase]].filter(Boolean).join('　');
+    info=[phase,state.branch,state.localOnly?'ローカル接続限定':'',state.stages?state.stages+' 工程':'',phaseNotes[phase]].filter(Boolean).join('　');
     if (state.legacy) info+='　旧版で開始したジョブです。';
     if (requested) notice('Pipeline updated');
   } catch {
@@ -620,24 +769,27 @@ async function pipeline(requested=false) {
     const planning=lead===slug && (phase==='planning' || phase==='proposed');
     const status=planning?phase:unassigned?'candidate':step.status;
     const readOnly=step.mode==='review' || step.mode==='followup';
-    const paths=step.scope?.length?step.scope.join('　'):'web/　extensions/';
+    const http=step.driver && step.driver!=='cli';
+    const paths=http ? (step.scope?.length && !step.scope.some(x=>x==='web/' || x==='web/scene.json')
+      ? 'シーン変更は範囲外' : 'web/scene.json') : step.scope?.length?step.scope.join('　'):'web/　extensions/';
     const scope=readOnly?'ゲームは読み取り専用':(unassigned?'編集を任せる場合の範囲　':'編集範囲　')+paths;
     const note=el('section');
     note.id='scope-'+slug;
     note.append(el('h4',step.provider+' · '+(planning?'分担案の作成':mode)));
+    if (http) note.append(el('p',step.driver+' · シーンと指示だけを送信します。コードの実行はできません。'));
     if (step.role && !unassigned) note.append(el('p',step.role));
     note.append(el('p',scope));
     if (unassigned) note.append(el('p','指名待ちのときに、どちらか一方を選び、依頼文を変更して使います。'),
-      assignmentExample(slug,'edit','月明かりを調整する'),
+      assignmentExample(slug,'edit',http?'ランタンでジャンプ力を上げる':'月明かりを調整する'),
       assignmentExample(slug,'review','足場を検証する'));
     $('roleNotes').append(note);
     const item=el('button',undefined,'step');
     item.setAttribute('aria-haspopup','dialog');
     item.addEventListener('click',()=>guide(note.id));
     const badge=el('span',undefined,'badge');
-    badge.append(icon(slug));
+    badge.append(icon(http?'monitor':slug));
     const description=el('span',undefined,'assignment');
-    const summary=planning?'分担案の作成':unassigned?mode:mode+(step.role?' · '+step.role:'');
+    const summary=planning?'分担案の作成':unassigned?(http?step.driver+' · ':'')+mode:mode+(step.role?' · '+step.role:'');
     description.append(el('strong',step.provider),el('small',summary));
     item.title=step.provider+' · '+summary+' · '+scope;
     const label=({candidate:'指名例',planning:'計画中',proposed:'承認待ち'})[status] || status;

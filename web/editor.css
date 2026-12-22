@@ -71,6 +71,8 @@ section{min-height:0;min-width:0;background:var(--panel);display:flex;flex-direc
 #tree button,.list-col button{width:100%;justify-content:flex-start;border-radius:0;gap:8px;padding:0 12px;height:28px;min-height:28px;text-align:left;min-width:0;font-size:12.5px}
 #tree .node{padding-left:35px}
 #tree .child{padding-left:54px}
+#tree .event-badge{margin-left:auto;color:var(--mint);width:13px;height:13px}
+#tree .inactive .node-label{opacity:.65;font-style:italic}
 #tree button .node-label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #tree .root{font-weight:610;color:var(--bright);padding-left:14px}
 #tree .group{padding-left:16px;gap:6px}
@@ -131,6 +133,29 @@ body.maximized #viewport{width:100%;height:100%}
 .property small{color:var(--faint);padding-right:7px;white-space:nowrap;font-size:11px}
 .property input[type=number]{appearance:textfield;-moz-appearance:textfield}
 .property input::-webkit-inner-spin-button{appearance:none}
+.behaviors{gap:7px;grid-template-columns:minmax(0,1fr);font-size:11.5px}
+.behaviors h4{flex-wrap:wrap;gap:5px}
+.behaviors h4>.icon{color:var(--mint)}
+.behaviors h4 label{display:flex;align-items:center;gap:5px;margin-left:auto;color:var(--text);font-size:11px;font-weight:400;cursor:pointer}
+#fields .behaviors input[type=checkbox]{width:13px;height:13px;padding:0;margin:0;accent-color:var(--mint);cursor:pointer}
+#fields .behaviors input[type=checkbox]:focus-visible{outline:1px solid var(--mint);outline-offset:3px}
+.behaviors select,#fields .rule input{height:27px;min-width:0;padding:0 5px;font:inherit;color:var(--bright);background:var(--well);border-radius:4px;border:1px solid var(--line)}
+.behaviors select{cursor:pointer}
+.behaviors>select{height:29px;color:var(--mint);background:var(--picked);border-color:#355654}
+.behaviors select:focus-visible,#fields .rule input:focus-visible{outline:1px solid var(--mint)}
+.rule{border:1px solid var(--line);border-radius:5px;background:var(--raised);overflow:hidden}
+.rule-head{display:flex}
+.rule-head button:first-child{justify-content:flex-start;flex:1;min-width:0;gap:4px;padding:5px 4px;text-align:left;height:auto;min-height:29px}
+.rule-head button:first-child code{display:block;font:11px var(--mono);color:#9daec0}
+.rule.expanded{border-color:#3c685b}
+.rule-head .icon{width:13px}
+.rule-head span{border-left:3px solid transparent;padding-left:4px;overflow:hidden;text-overflow:ellipsis}
+.rule-head small{margin-left:auto;color:var(--mint);font:11px var(--mono)}
+.rule-head button:last-child{color:var(--faint)}
+.rule-head button:last-child:hover{color:#efa6a6}
+.rule label{display:grid;align-items:center;grid-template-columns:54px minmax(0,1fr);gap:3px;padding:0 8px 6px}
+.rule code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fields .rule input[type=color]{cursor:pointer}
 #browser{grid-area:browse}
 #browser nav{padding-left:4px;justify-content:flex-start;gap:0}
 #browser nav button{border-radius:0;height:100%;padding:0 13px;font-size:12px;gap:7px;font-weight:540}
@@ -162,12 +187,12 @@ textarea{flex:1;resize:none;min-height:0;padding:12px 16px;background:none;borde
 #output .error{color:#ff9393}
 #clear{position:absolute;right:10px;top:8px}
 #pipeline{grid-area:pipe}
-#steps{flex:1;padding:5px 14px;display:grid;grid-template-rows:repeat(3,minmax(44px,1fr))}
+#steps{flex:1;padding:5px 14px;display:grid;grid-auto-rows:minmax(44px,1fr);grid-template-columns:minmax(0,1fr)}
 .step{position:relative;display:flex;gap:10px;align-items:center;min-width:0;padding:0;height:100%;text-align:left}
 .step .badge{width:26px;height:26px;border-radius:50%;background:#252c37;color:#b8c5dc;display:grid;place-items:center;flex:none}
 .step:is(:hover,:focus-visible) .badge{color:var(--mint);background:var(--picked)}
 .step .assignment{min-width:0;flex:1}
-.step strong{font-size:12.5px;font-weight:570;color:var(--bright)}
+.step strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:570;color:var(--bright)}
 .step small{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9fa7b5}
 .step em{display:flex;align-items:center;gap:5px;font-size:10px;font-style:normal;text-transform:capitalize;color:#a3adbb}
 .step em::before,#status::before{content:'';height:6px;width:6px;border-radius:50%;background:currentColor}

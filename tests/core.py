@@ -27,7 +27,7 @@ def server(mode):
 
     def request(route, method="GET", data=None, **headers):
         conn = HTTPConnection("127.0.0.1", port, timeout=4)
-        if method == "PUT":
+        if method in ("PUT", "PATCH"):
             headers.setdefault("Origin", origin)
             headers.setdefault("Content-Type", "application/json")
         conn.request(method, route, data, headers)
@@ -57,6 +57,7 @@ def server(mode):
             assert request("/editor.js")[0] == 404
             assert request("/api/pipeline")[0] == 404
             assert request("/api/scene", "PUT", b"{}")[0] == 405
+            assert request("/api/scene", "PATCH", b"[]")[0] == 405
             return
         assert request("/missing.js")[0] == 404
         Path("web/link").symlink_to("../README.md")
@@ -64,8 +65,11 @@ def server(mode):
         Path("web/link").unlink()
         run("ai", "scope", "gemini", "web/scene.json", "web/assets/")
         run("ai", "memory", "add", "failure", "chatgpt", "PRIVATE_NOTE")
+        run("ai", "provider", "add", "moon", "openai-local", "not-in-editor", "--key-env", "TEST_ENV")
         stage_data = request("/api/pipeline")[1]
         assert b"PRIVATE_NOTE" not in stage_data
+        assert all(x not in stage_data for x in (b"not-in-editor", b"TEST_ENV", b"127.0.0.1"))
+        assert json.loads(stage_data)["alternatives"][0]["provider"] == "moon"
         stages = json.loads(stage_data)["steps"]
         assert sorted(s["provider"] for s in stages) == ["ChatGPT", "Claude", "Gemini"]
         assert all(s["mode"] == "unassigned" and not s["role"] for s in stages)
@@ -83,6 +87,18 @@ def server(mode):
         assert ok == 200 and updated["ETag"] != tag
         assert request("/api/scene", "PUT", body, **{"If-Match":tag})[0] == 412
         assert json.loads(Path("web/scene.json").read_bytes()) == doc
+        current = {"If-Match": updated["ETag"]}
+        change = b'[{"id":"fox","speed":232}]'
+        assert request("/api/scene", "PATCH", change)[0] == 428
+        assert request("/api/scene", "PATCH", change, Origin="http://invalid", **current)[0] == 403
+        assert request("/api/scene", "PATCH", change, **{"If-Match":tag})[0] == 412
+        assert request("/api/scene", "PATCH", b'[{"id":"camp","on":{"enter":[]}}]', **current)[0] == 422
+        assert json.loads(Path("web/scene.json").read_bytes()) == doc
+        ok, _, final = request("/api/scene", "PATCH", change, **current)
+        assert ok == 200 and final["ETag"] != updated["ETag"]
+        next(e for e in doc["entities"] if e["id"] == "fox")["speed"] = 232
+        assert json.loads(Path("web/scene.json").read_bytes()) == doc
+        assert request("/api/scene", "PATCH", change, **current)[0] == 412
     finally:
         process.terminate()
         process.wait(timeout=5)
@@ -94,6 +110,36 @@ with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix=".carol-test-") as tmp:
     run("new", target, fail=True)
     os.chdir(target)
     run("check")
+    path = Path("web/scene.json")
+    original = path.read_bytes()
+    updates = '[{"id":"camp","on":{"activate":[{"target":"fox","jump":460}]}},{"id":"gate","enabled":false}]'
+    preview = run("scene", "patch", updates, "--dry-run")
+    assert path.read_bytes() == original
+    run("scene", "patch", updates)
+    assert path.read_text() == preview
+    assert sum(a != b for a, b in zip(original.splitlines(), path.read_bytes().splitlines())) == 2
+    assert not json.loads(run("scene","get","gate"))["enabled"]
+    run("scene", "on", "shard1", "collect", '[{"target":"gate","enabled":true,"minScore":1}]')
+    run("scene", "set", "gate", "enabled", "true")
+    assert json.loads(run("scene","get","gate"))["enabled"]
+    run("scene", "off", "shard1", "collect")
+    assert "on" not in json.loads(run("scene","get","shard1"))
+    unchanged = path.read_bytes()
+    for key, data in [
+        ("land", '[{"tone":100}]'), ("activate", "[]"), ("activate", '[{"burst":"#ggccdd"}]'),
+        ("activate", '[{"target":"missing","tone":440}]'), ("activate", '[{"tone":440,"jump":10}]'),
+        ("activate", '[{"target":"gate","speed":10}]'), ("activate", '[{"target":"fox","enabled":true}]'),
+        ("activate", '[{"tone":440,"minScore":0.5}]'), ("activate", '[{"script":"x"}]'),
+        ("activate", json.dumps([{"tone":400}]*9))
+    ]:
+        run("scene","on","camp",key,data,fail=True)
+        assert path.read_bytes() == unchanged
+    for data in ['[{"id":"fox","jump":200},{"id":"camp","y":-1}]',
+                 '[{"id":"fox","jump":200},{"id":"fox","speed":100}]',
+                 '[{"id":"gate","type":"player"}]', '[{"id":"fox","enabled":false}]']:
+        run("scene","patch",data,fail=True)
+        assert path.read_bytes() == unchanged
+    path.write_bytes(original)
     entity = '{"id":"tester","name":"星","type":"shard","x":12,"y":30,"w":8,"h":8}'
     run("scene", "add", entity)
     run("scene", "add", entity, fail=True)
