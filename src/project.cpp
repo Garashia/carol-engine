@@ -1,3 +1,4 @@
+#include "world.hpp"
 #include "carol.hpp"
 #include <cerrno>
 #include <cstring>
@@ -72,6 +73,7 @@ void write_atomic(const Path& path, const std::string& bytes) {
 
 void check_project() {
     ensure(!fs::is_symlink("web") && !fs::is_symlink("web/plugins"), "symlink in project");
+    check_world(".");
     validate_scene(read_file("web/scene.json", max_scene_bytes));
     check_extensions();
     for (auto& name : gameFiles)
@@ -98,8 +100,13 @@ void build_game() {
     const Path temp(tempPath), stage = temp/"game", backup = temp/"previous";
     try {
         fs::create_directory(stage);
-        for (auto& name : gameFiles)
-            copyTree(Path("web") / name, stage / (name == "play.html" ? "index.html" : name));
+        if (fs::exists("web/world.json")) {
+            copyTree("web/world.html", stage/"index.html");
+            for (auto n : {"world.json","world.js"}) copyTree(Path("web")/n,stage/n);
+        } else {
+            for (auto& name : gameFiles)
+                copyTree(Path("web") / name, stage / (name == "play.html" ? "index.html" : name));
+        }
         for (auto name : {"plugins", "assets", "modules"}) {
             auto path = Path("web")/name;
             if (fs::exists(path)) copyTree(path, stage/name);

@@ -74,7 +74,6 @@ string mime(const Path& file) {
     static const std::map<string,string> types{
         {".html","text/html; charset=utf-8"}, {".js","text/javascript"}, {".mjs","text/javascript"},
         {".css","text/css"}, {".json","application/json"}, {".wasm","application/wasm"},
-        {".glb","model/gltf-binary"},
         {".lua","text/plain"}, {".png","image/png"}, {".jpg","image/jpeg"}, {".jpeg","image/jpeg"},
         {".webp","image/webp"}, {".svg","image/svg+xml"}, {".avif","image/avif"}, {".gif","image/gif"},
         {".glb","model/gltf-binary"}, {".gltf","model/gltf+json"}, {".mp3","audio/mpeg"},
@@ -154,6 +153,7 @@ void handle(int fd, int port, bool preview) {
     }
     Path file(preview ? "dist" : "web");
     Path rel(uri == "/" ? "index.html" : uri.substr(1));
+    if (!preview && uri=="/" && fs::exists("web/world.json")) rel="world.html";
     guard(!rel.is_absolute() && !fs::is_symlink(file), "403 Forbidden", "Unsafe path");
     for (const auto& part : rel) {
         guard(!part.empty() && part.string().front() != '.', "403 Forbidden", "Unsafe path");

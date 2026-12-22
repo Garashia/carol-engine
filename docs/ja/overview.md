@@ -4,7 +4,9 @@
 
 [マニュアル](README.md) · [はじめてのゲーム編集](getting-started.md) · [CLI リファレンス](cli.md) · [日本語 Wiki](https://github.com/Garashia/carol-engine/wiki/Japanese)
 
-**Carol 0.4.0** は、ブラウザで横スクロールゲームを作れる Canvas 2D エンジンです。C++17 のコマンドラインツールと Smalltalk 風のエディターで、同じ [シーンファイル](../../web/scene.json) を編集できます。
+[3Dワールドを作る](world.md) — `./carol new ../station --3d` で複数カメラ、レンダーテクスチャ、GLB を試せます。
+
+**Carol 0.4.0** は、WebGL 3D と Canvas 2D に対応しています。C++17 のコマンドラインツールと Smalltalk 風のエディターで、同じ [シーンファイル](../../web/scene.json) を編集できます。
 
 ![Ember Vale のゲーム画面。夕暮れの森を白いキツネが走る](../ember-vale.png)
 

@@ -1,3 +1,4 @@
+#include "world.hpp"
 // Carol serial AI handoff. The original checkout is never used to stage agent edits.
 #include "carol.hpp"
 #include "memory.hpp"
@@ -247,14 +248,15 @@ struct Job : Schedule {
     int who() const { return planning ? lead : current().who; }
     const string& slug() const { return roster.names.at(who()); }
     bool http() const { return roster.profiles.count(slug()); }
+    bool is3d() const { return fs::exists("web/world.json"); }
     Args allowedEdits() const {
         if (!http()) return scopes[who()];
-        return {"web/scene.json"};
+        return {is3d()?"web/world.json":"web/scene.json"};
     }
     bool independent() const { return !planning && current().mode == "review" && !followup; }
     bool readOnly() const {
         return planning || (current().mode == "review" && !(revise && followup)) ||
-               (http() && !scene_model::mayEdit(scopes[who()]));
+               (http() && !scene_model::mayEdit(scopes[who()],is3d()));
     }
     string stage() const {
         if (planning) return "plan-" + slug();
@@ -340,13 +342,13 @@ struct Job : Schedule {
         require(planning || current().assigned(), "choose the next provider with ai assign");
         std::ostringstream out;
         if (http()) {
-            const auto source = (id.empty() ? Path(".") : view()) / "web/scene.json";
+            const auto source = (id.empty() ? Path(".") : view()) / allowedEdits().front();
             require(!fs::is_symlink(source.parent_path()), "unsafe scene folder");
             const bool canEdit = !readOnly();
             return scene_model::prompt(task, planning ? "" : current().role,
                 planning ? record("planning.context.txt") : context(),
                 followup ? record(slug() + "-review.md") : "", response,
-                planning ? options() : "", limit, canEdit, read_file(source, max_scene_bytes));
+                planning ? options() : "", limit, canEdit, read_file(source, max_scene_bytes),is3d());
         }
         if (planning) {
             out << "Plan a serial Carol game project. Task: " << task
@@ -365,6 +367,7 @@ struct Job : Schedule {
         out << "Carol game project. Step " << index + 1 << "/" << limit << ". " << roster.labels[who()]
             << "\nRole: " << current().role << "\nTask: " << task;
         if (!notes.empty()) out << "\nProject context for this assignment:\n" << notes;
+        if (fs::exists("web/world.json")) out << "\n3D scene: web/world.json. Preserve stable IDs and typed references. See web/world.js for runtime semantics.";
         if (independent())
             out << "\nIndependent review. Assess the game against the task and interfaces before any history."
                 << " Report findings with evidence, reproduction steps and unknowns.";
@@ -531,6 +534,7 @@ void clean(const Job& j) {
 // central checkout clean and the operator can correct the same stage view.
 string buildCommit(const Job& j, const Path& temp, const string& report) {
     if (!j.readOnly()) projection::apply(temp, j.view(), j.allowedEdits());
+    check_world(temp);
     validate_scene(read_file(temp / "web/scene.json", max_scene_bytes));
     const auto folder = temp / "handoff" / j.id;
     require(!fs::is_symlink(temp / "handoff") && !fs::is_symlink(folder),

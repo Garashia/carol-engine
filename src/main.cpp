@@ -1,3 +1,4 @@
+#include "world.hpp"
 #include "carol.hpp"
 #include "model.hpp"
 #include <cerrno>
@@ -8,14 +9,15 @@
 #include <unistd.h>
 
 namespace {
-const char* help = R"(Carol Engine 0.4.0  ·  Canvas 2D + a serial AI workbench
+const char* help = R"(Carol Engine 0.4.0  ·  Canvas 2D + WebGL 3D + a serial AI workbench
 Run from a project root.
 
   carol serve [port]                         open the local editor server (4173)
   carol check                                validate scene and project files
   carol playtest [checkpoint|win] [--scene FILE] [--json]
   carol playtest --list [--json]             list Ember Vale scenarios (Node.js 22+)
-  carol new DIRECTORY                        copy a standalone project template
+  carol new DIRECTORY [--3d]                        copy a standalone project template
+  carol world init | schema | get [ID] | check | patch JSON|- [--dry-run]
   carol scene list | get ID | move ID X Y    inspect and place entities
   carol scene set ID KEY VALUE               edit a property or enabled flag
   carol scene on ID EVENT 'ACTIONS'          attach a JSON action list
@@ -99,6 +101,8 @@ int main(int argc, char** argv) {
         else if (cmd == "playtest") return playtest(a);
         else if (cmd == "pack" && a.empty()) pack();
         else if (cmd == "build" && a.empty()) build_game();
+        else if (cmd == "world") return world(a);
+        else if (cmd == "new" && a.size()==2 && a[1]=="--3d") { new_project(a[0]); if (!std::filesystem::exists(Path(a[0])/"web/world.json")) init_world(a[0]); }
         else if (cmd == "new" && a.size() == 1) new_project(a[0]);
         else if (cmd == "publish" && !a.empty()) { build_game(); return publish(a); }
         else if (cmd == "scene") return scene(a);

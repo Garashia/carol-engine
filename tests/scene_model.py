@@ -222,6 +222,16 @@ with TemporaryDirectory(prefix='.carol-model-', dir='.') as tmp:
         worker.start()
         try:
             check_jobs()
+            shutil.copy('examples/world.json', repo/'web/world.json')
+            run('git','add','web/world.json')
+            run('git','commit','-qm','enable world')
+            reply = {'report':'change camera', 'patch':{'main':{'fov':77}}}
+            ai('scope','studio','web/world.json')
+            ai('run','3D world','--stages','1','--live','--local-only','--step','studio','edit','camera')
+            job = json.loads(ai('status'))
+            assert job['phase']=='done'
+            assert json.loads(run('git','show',job['branch']+':web/world.json'))['main']['fov']==77
+            assert 'Carol 3D' in str(calls[-1]) and 'do-not-send-js' not in str(calls[-1])
         finally:
             server.shutdown()
             worker.join()

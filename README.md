@@ -4,7 +4,9 @@
 
 [Manual](docs/README.md) · [Getting started](docs/getting-started.md) · [CLI reference](docs/cli.md) · [Wiki](https://github.com/Garashia/carol-engine/wiki)
 
-**Carol 0.4.0** is a Canvas 2D engine for building side-scrolling games in the browser. Its Smalltalk-inspired editor and C++17 command-line tools read and write the same [scene file](web/scene.json).
+[Create a 3D world](docs/world.md) with `./carol new ../station --3d`. Use typed JSON, multiple cameras, render textures and GLB assets.
+
+**Carol 0.4.0** supports WebGL 3D worlds and Canvas 2D side-scrollers in the browser. Its Smalltalk-inspired editor and C++17 command-line tools read and write the same [scene file](web/scene.json).
 
 ![A white fox runs through the forest at dusk in Ember Vale](docs/ember-vale.png)
 

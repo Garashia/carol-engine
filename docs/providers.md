@@ -251,6 +251,8 @@ Check the proposed tasks and destinations. Use `./carol ai approve` to accept th
 
 ## What HTTP models receive and return
 
+For [3D worlds](world.md), the model receives web/world.json in place of the 2D scene. Edit stages can add, update and remove typed components via ID-keyed patches. Scope access accordingly. The following examples describe 2D.
+
 Carol sends the task, the assigned model's [notes](memory.md) and instructions, and `web/scene.json`. It does not automatically attach the project's source files. HTTP models cannot play the game or run tests in a terminal. Distinguish conclusions drawn from scene data from observations made during a playtest.
 
 For example, a model adjusting the running speed can return the JSON below. A `patch` is a [partial scene update](behaviors.md) that lists each existing object ID and just the properties to change. Carol applies the patch. The model cannot write files directly.

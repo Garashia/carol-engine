@@ -4,6 +4,8 @@
 
 [Manual](README.md) · [Getting started](getting-started.md) · [Project](#project) · [Scene](#scene) · [Distribution](#distribution) · [AI](#ai) · [Extensions](#extensions)
 
+[3D worlds](world.md) · `new DIRECTORY --3d` · `world init | schema | get [ID] | check | patch JSON|- [--dry-run]`
+
 Run commands from the project root. Prefix each command in the tables with `./carol` and replace uppercase placeholders such as `ID` and `FILE` with your own values. Square brackets mark optional arguments. Keep the brackets around JSON arrays in the examples.
 
 ```sh

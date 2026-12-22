@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carol • 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091326;color:white;font:600 13px system-ui;overflow:hidden}
+canvas,#hud{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{pointer-events:none;user-select:none}
+#hud>*{position:absolute;transform:translate(-50%,-50%);padding:9px 12px;background:#071327da;border:1px solid #c3ffff47;border-radius:8px;white-space:pre;letter-spacing:.08em;font:inherit}
+button{pointer-events:auto;cursor:pointer;touch-action:none}button:active{background:#206586!important}
+#status{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0d1730;padding:20px}
+</style>
+<canvas></canvas><div id="hud"></div><div id="status" role="status">Loading 3D…</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+const status=document.querySelector('#status');
+try {
+  const {start}=await import('./world.js');
+  const response=await fetch('./world.json',{cache:'no-store'});
+  if(!response.ok) throw Error('world.json: '+response.status);
+  await start(await response.json());
+  status.hidden=true;
+} catch(e) {status.textContent='Carol 3D • '+e.message;console.error(e)}
+</script></html>

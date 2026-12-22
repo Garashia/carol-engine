@@ -55,6 +55,7 @@ string module(const Path& file) {
 
 void pack() {
     check_project();
+    if (std::filesystem::exists("web/world.json")) throw std::runtime_error("3D worlds use carol build instead of pack");
     namespace fs = std::filesystem;
     if (read_file("web/plugins/manifest.json").find_first_not_of("[] \r\t\n") != string::npos ||
         fs::exists("web/assets") || fs::exists("web/modules"))
