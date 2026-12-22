@@ -1,4 +1,5 @@
 #include "carol.hpp"
+#include "model.hpp"
 #include <cerrno>
 #include <cstring>
 #include <iostream>
@@ -35,6 +36,7 @@ Run from a project root.
   carol ai request | provide current|JOB FILE | deny
   carol ai resume --manual|--live [--push]
   carol ai status | prompt | abandon
+  carol import FILE.blend|FILE.glb [--name ID] [--replace]   import a 3D model
   carol ext build cpp|rust|wasm|lua SOURCE [fengari-web.js]
   carol ext run python|go SCRIPT [ARG...]    run a trusted development tool
   carol ext check | list | remove FILENAME
@@ -71,7 +73,7 @@ int port(const carol::Args& args, int fallback) {
 void doctor() {
     std::cout << "Executable paths only; verify versions and sign-in separately.\n";
     const auto path = std::getenv("PATH");
-    for (auto tool : {"git", "gh", "gemini", "agy", "codex", "claude", "python3", "go", "clang++", "wasm-ld", "rustc", "node", "curl"}) {
+    for (auto tool : {"git", "gh", "gemini", "agy", "codex", "claude", "python3", "go", "clang++", "wasm-ld", "rustc", "node", "curl", "blender"}) {
         std::istringstream dirs(path ? path : "");
         std::string dir, match;
         while (std::getline(dirs, dir, ':')) {
@@ -101,6 +103,7 @@ int main(int argc, char** argv) {
         else if (cmd == "publish" && !a.empty()) { build_game(); return publish(a); }
         else if (cmd == "scene") return scene(a);
         else if (cmd == "ai") return pipeline(a);
+        else if (cmd == "import") import_model(a);
         else if (cmd == "ext") return extensions(a);
         else throw std::runtime_error("unknown command or arguments; see carol --help");
         return 0;

@@ -133,3 +133,21 @@
 | `ext run LANG SCRIPT [ARG...]` | `python` または `go` の制作ツールを開発機のユーザー権限で実行する |
 
 実行する前にソースと依存関係を確認してください。[各言語のサンプルとツールチェーン](extensions.md) から動作例を選べます。
+
+## 3Dモデルの取り込み
+
+プロジェクト直下で実行します。モデルごとに入力形式を選べます。
+
+```sh
+./carol doctor
+./carol import art/station.blend
+./carol import "art/Street Lamp.glb" --name lamp
+./carol import art/station.blend --replace
+./carol build
+```
+
+Blender と付属の glTF エクスポーターが必要です（4.3.2 で確認）。PATH に blender を追加してください。初期設定でスクリプトの自動実行を無効にしてバックグラウンドで開き、表示対象を一時 GLB に書き出します。元のファイルは変更しません。Blender は利用者の権限で動作するため、信頼できるファイルだけを開いてください。
+
+他の制作ツールでは、メッシュとテクスチャを埋め込んだ GLB 2.0 を用意してください。GLB の直接取り込みに Blender は不要です。ファイル構造、メッシュ一覧、外部バッファや画像への参照を確認します。形状の完全検証は行いません。GLB は最大 64 MiB、名前は半角英数字とハイフン、アンダースコアで 1〜128 文字です。更新時は --replace を指定します。
+
+出力先は例として `web/assets/models/station.glb` です。独自の3Dプレイヤーからは `./assets/models/station.glb` を GLB ローダーで読み込みます。build と preview では dist/assets/models に入ります。標準の2Dエディタでの表示と pack による単一 HTML への埋め込みは未対応です。

@@ -133,3 +133,21 @@ Choose the number of stages at startup with `--stages N`. The default is three, 
 | `ext run LANG SCRIPT [ARG...]` | Run a `python` or `go` development tool with your user account's permissions. |
 
 Review the source and dependencies before running an extension or tool. See [examples and toolchains by language](extensions.md).
+
+## Import a 3D model
+
+Run these commands from the project root. Choose one source per asset.
+
+```sh
+./carol doctor
+./carol import art/station.blend
+./carol import "art/Street Lamp.glb" --name lamp
+./carol import art/station.blend --replace
+./carol build
+```
+
+The Blender connector opens a trusted local file in background mode with factory settings and automatic scripts disabled. Install Blender with its glTF exporter on PATH (tested with 4.3.2). It exports visible objects to a temporary GLB. The source stays untouched. Review files before opening them. Blender runs with your permissions.
+
+For other tools, export a single GLB 2.0 with embedded mesh data and textures. Direct GLB imports need no Blender. Carol checks the container, mesh list and external buffer/image references, without fully validating geometry. The GLB limit is 64 MiB. Names use 1–128 ASCII letters, digits, underscores or hyphens.
+
+The command prints the destination, e.g. `web/assets/models/station.glb`. Use `./assets/models/station.glb` with a GLB loader in your own 3D player. Build and preview include the model under dist/assets/models. The stock 2D editor and single-file pack do not display or embed models.

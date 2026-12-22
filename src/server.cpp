@@ -74,6 +74,7 @@ string mime(const Path& file) {
     static const std::map<string,string> types{
         {".html","text/html; charset=utf-8"}, {".js","text/javascript"}, {".mjs","text/javascript"},
         {".css","text/css"}, {".json","application/json"}, {".wasm","application/wasm"},
+        {".glb","model/gltf-binary"},
         {".lua","text/plain"}, {".png","image/png"}, {".jpg","image/jpeg"}, {".jpeg","image/jpeg"},
         {".webp","image/webp"}, {".svg","image/svg+xml"}, {".avif","image/avif"}, {".gif","image/gif"},
         {".glb","model/gltf-binary"}, {".gltf","model/gltf+json"}, {".mp3","audio/mpeg"},
