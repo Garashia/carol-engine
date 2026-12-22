@@ -51,3 +51,7 @@ make -j4
 | Carol 本体を改良する | [コードの場所・テスト・変更の提案](CONTRIBUTING.md) · [Issues](https://github.com/Garashia/carol-engine/issues) |
 
 AI の担当は毎回自由に選べます。`./carol ai plan '最初の足場を広くする'` で、モデルを呼び出さずに計画を確認できます。
+
+## ライセンス
+
+Carol Engine 本体、付属サンプル、ドキュメントには [MIT-0](../../LICENSE) を適用しています。改変、再配布、販売が可能で、Carol のクレジット表示やライセンス文の同梱は任意です。第三者のライブラリ、モデル、素材にはそれぞれの利用条件が適用されます。

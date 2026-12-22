@@ -107,6 +107,7 @@ def server(mode):
 with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix=".carol-test-") as tmp:
     target = Path(tmp) / "sample"
     run("new", target)
+    assert (target / "LICENSE").read_bytes() == Path("LICENSE").read_bytes()
     run("new", target, fail=True)
     os.chdir(target)
     run("check")

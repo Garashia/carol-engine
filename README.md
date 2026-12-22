@@ -51,3 +51,7 @@ The lantern itself records when the action runs, what it affects, and what chang
 | Contribute to Carol | [Source map, tests, and contributions](docs/CONTRIBUTING.md) · [Issues](https://github.com/Garashia/carol-engine/issues) |
 
 AI roles start unassigned. Try `./carol ai plan 'Widen the first platform'` to preview a job without calling a model.
+
+## License
+
+Carol Engine and its bundled examples and documentation are available under [MIT-0](LICENSE). You can modify, redistribute, and sell them without crediting Carol or including its license text. Third-party libraries, models, and assets retain their own terms.

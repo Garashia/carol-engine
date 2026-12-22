@@ -25,7 +25,7 @@ Run commands from the project root. Prefix each command in the tables with `./ca
 | `playtest --list [--json]` | List the scenarios for the bundled game. |
 | `playtest [SCENARIO] [--scene FILE] [--json]` | Run `checkpoint` or `win`. Omit the scenario to run both. Requires Node.js 22 or later. |
 
-`new` copies `src/`, `docs/`, `examples/`, `web/`, `tests/`, `Makefile`, `README.md`, and `.gitignore`. It skips hidden entries, `node_modules`, and `__pycache__` inside the copied directories. Choose a destination that does not exist yet. Even an empty directory will be rejected.
+`new` copies `src/`, `docs/`, `examples/`, `web/`, `tests/`, `Makefile`, `LICENSE`, `README.md`, and `.gitignore`. It skips hidden entries, `node_modules`, and `__pycache__` inside the copied directories. Choose a destination that does not exist yet. Even an empty directory will be rejected.
 
 [Playtests](playtest.md) return `0` on success, `1` for a mismatch with expected results, or `2` for invalid arguments or an error loading the scene. `--scene` selects a different scene file. The game code still comes from the project where you run the command.
 

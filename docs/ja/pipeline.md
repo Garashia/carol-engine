@@ -33,7 +33,7 @@ Carol 0.4.0 の新規ジョブは、役割も順番も未割り当てです。�
 
 ```sh
 git init -b main
-git add .gitignore Makefile README.md src docs examples web tests
+git add .gitignore Makefile README.md LICENSE src docs examples web tests
 git diff --cached --stat
 ```
 

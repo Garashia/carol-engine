@@ -25,7 +25,7 @@
 | `playtest --list [--json]` | 付属ゲームのシナリオ一覧を表示する |
 | `playtest [SCENARIO] [--scene FILE] [--json]` | `checkpoint` または `win` を実行する。省略すると両方。Node.js 22 以降が必要 |
 
-`new` の複製対象は `src/`、`docs/`、`examples/`、`web/`、`tests/` と `Makefile`、`README.md`、`.gitignore` です。各フォルダ内の隠しファイル、`node_modules`、`__pycache__` は除外されます。既存のフォルダは空でも指定できません。
+`new` の複製対象は `src/`、`docs/`、`examples/`、`web/`、`tests/` と `Makefile`、`LICENSE`、`README.md`、`.gitignore` です。各フォルダ内の隠しファイル、`node_modules`、`__pycache__` は除外されます。既存のフォルダは空でも指定できません。
 
 [自動プレイ](playtest.md) の終了コードは成功が `0`、期待値との不一致が `1`、引数やシーンの読み込みエラーが `2` です。`--scene` で切り替えるのはシーンだけです。ゲームコードは実行元のものを使います。
 

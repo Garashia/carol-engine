@@ -33,7 +33,7 @@ Run these commands in the copy. Skip this step if the project is already under G
 
 ```sh
 git init -b main
-git add .gitignore Makefile README.md src docs examples web tests
+git add .gitignore Makefile README.md LICENSE src docs examples web tests
 git diff --cached --stat
 ```
 
